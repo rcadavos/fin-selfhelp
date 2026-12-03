@@ -20,6 +20,7 @@ import { AppSidebar } from "@/components/app/app-sidebar";
 import { BillsModeToggle } from "@/components/app/bills-mode-toggle";
 import { useAppMode } from "@/hooks/use-app-mode";
 import { ADD_PLANNED_EXPENSE_ROUTE, type AppModeId } from "@/lib/constants/app-mode";
+import { APP_BOTTOM_NAVBAR_ID } from "@/lib/constants/floating-buttons";
 
 type BottomNavItem = {
   href: string;
@@ -84,6 +85,8 @@ export function BottomNavbar() {
   return (
     <>
       <nav
+        // The id is what the scroll-to-top button's `:has()` classes look for.
+        id={APP_BOTTOM_NAVBAR_ID}
         className="fixed bottom-0 left-0 right-0 z-50 flex min-h-16 items-stretch border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >

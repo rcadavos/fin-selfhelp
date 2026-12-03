@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { shiftPaidMonth } from "@/lib/paid-month";
 import { VEHICLE_MAX_YEAR_AHEAD, VEHICLE_MIN_YEAR } from "@/lib/constants/vehicles";
+import { normalizeBillingPeriod } from "@/lib/shared/billing-period";
+import type { BillingPeriod } from "@/lib/constants/bills";
 
 export type VehicleInput = {
   name: string;
@@ -280,7 +282,7 @@ export type VehicleLinkedBill = {
   id: string;
   label: string;
   amount: number;
-  billing_period: "monthly" | "quarterly" | "yearly";
+  billing_period: BillingPeriod;
   due_date: string | null;
   /** YYYY-MM-DD the bill stops, or null when it runs on. */
   end_date: string | null;
@@ -315,12 +317,7 @@ export async function loadVehicleLinkedBills(
       id: String(row.id),
       label: nameOf(row) ?? "Bill",
       amount: Number(row.amount),
-      billing_period:
-        row.billing_period === "yearly"
-          ? "yearly"
-          : row.billing_period === "quarterly"
-            ? "quarterly"
-            : "monthly",
+      billing_period: normalizeBillingPeriod(row.billing_period),
       due_date: (row.due_date as string | null) ?? null,
       end_date: (row.end_date as string | null) ?? null,
       vehicle_category: (row.vehicle_category as string | null) ?? null,

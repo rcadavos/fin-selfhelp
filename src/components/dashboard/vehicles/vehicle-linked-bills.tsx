@@ -3,7 +3,7 @@ import { Receipt } from "lucide-react";
 import { Amount } from "@/components/passbook/amount";
 import { cn } from "@/lib/utils";
 import type { VehicleLinkedBill } from "@/actions/vehicles";
-import { VEHICLE_BILL_PERIOD_LABELS } from "@/lib/constants/vehicles";
+import { BILLING_PERIOD_LABELS } from "@/lib/constants/bills";
 import { monthlyCost, spendCategoryLabel, spendCategoryOf } from "@/lib/vehicles/spending";
 
 /**
@@ -57,7 +57,7 @@ export function VehicleLinkedBills({
           {bills.map((b) => {
             const ended = isEnded(b);
             const meta = [
-              VEHICLE_BILL_PERIOD_LABELS[b.billing_period],
+              BILLING_PERIOD_LABELS[b.billing_period],
               spendCategoryLabel(spendCategoryOf(b)),
               ended ? "Ended" : null,
             ]

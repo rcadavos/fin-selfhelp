@@ -29,6 +29,13 @@ import { NotesField } from "@/components/app/notes-field";
 import { categoriesQueryOptions } from "@/lib/query/categories";
 import { subscriptionCapabilitiesQueryOptions } from "@/lib/query/subscription-user";
 import { getDueDayOfMonthFromYmd } from "@/lib/expense-due-date";
+import { billingPeriodUsesDueMonth, semiannualDueMonths0 } from "@/lib/shared/billing-period";
+import {
+  BILLING_PERIODS,
+  BILLING_PERIOD_LABELS,
+  SEMIANNUAL_INTERVAL_MONTHS,
+  type BillingPeriod,
+} from "@/lib/constants/bills";
 import { TRANSPORT_EXPENSE_CATEGORY_ID } from "@/lib/constants/expense-categories";
 import { VEHICLE_EXPENSE_CATEGORIES } from "@/lib/constants/vehicle-categories";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -53,7 +60,8 @@ export type BillFormState = {
   amount: string;
   dueDate: string;
   endDate: string;
-  billingPeriod: "monthly" | "quarterly" | "yearly";
+  billingPeriod: BillingPeriod;
+  /** Yearly: the month it is due. Semi-annual: the first of its two months ("1"–"6"). */
   dueMonth: string;
   reminderDays: number[];
   accountId: string;
@@ -88,7 +96,11 @@ export function billToForm(bill: BillRow): BillFormState {
     dueDate: day ? String(day) : "15",
     endDate: bill.end_date ?? "",
     billingPeriod: bill.billing_period,
-    dueMonth: String(bill.due_month ?? 1),
+    dueMonth: String(
+      bill.billing_period === "semiannual"
+        ? semiannualDueMonths0(bill.due_month)[0] + 1
+        : (bill.due_month ?? 1),
+    ),
     reminderDays: bill.reminder_days_before ?? [],
     accountId: bill.account_id ?? "",
     vehicleId: bill.vehicle_id ?? "",
@@ -96,6 +108,11 @@ export function billToForm(bill: BillRow): BillFormState {
     autoDebit: bill.is_auto_debit,
     notes: bill.notes ?? "",
   };
+}
+
+/** The due month to send with a form submission: only yearly and semi-annual bills have one. */
+export function dueMonthToPersist(form: BillFormState): number | undefined {
+  return billingPeriodUsesDueMonth(form.billingPeriod) ? parseInt(form.dueMonth, 10) : undefined;
 }
 
 /**
@@ -327,33 +344,52 @@ export function PlannedExpenseFormDialog({
             <Label>Recurrence</Label>
             <Select
               value={form.billingPeriod}
-              onValueChange={(v) => set("billingPeriod", v as BillFormState["billingPeriod"])}
+              onValueChange={(v) => {
+                const billingPeriod = v as BillingPeriod;
+                setForm((prev) => ({
+                  ...prev,
+                  billingPeriod,
+                  // Semi-annual picks the first of its two months, so a later one folds back (Sep → Mar).
+                  dueMonth:
+                    billingPeriod === "semiannual"
+                      ? String(semiannualDueMonths0(Number(prev.dueMonth))[0] + 1)
+                      : prev.dueMonth,
+                }));
+              }}
             >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="monthly">Monthly</SelectItem>
-                <SelectItem value="quarterly">Quarterly</SelectItem>
-                <SelectItem value="yearly">Yearly</SelectItem>
+                {BILLING_PERIODS.map((period) => (
+                  <SelectItem key={period} value={period}>
+                    {BILLING_PERIOD_LABELS[period]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
 
-          {/* Due Month — yearly only */}
-          {form.billingPeriod === "yearly" && (
+          {/* Due Month — yearly picks one month, semi-annual a pair six months apart */}
+          {billingPeriodUsesDueMonth(form.billingPeriod) && (
             <div className="grid gap-1.5">
-              <Label>Due Month</Label>
+              <Label>{form.billingPeriod === "semiannual" ? "Due Months" : "Due Month"}</Label>
               <Select value={form.dueMonth} onValueChange={(v) => set("dueMonth", v)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {MONTH_NAMES.map((name, i) => (
-                    <SelectItem key={i + 1} value={String(i + 1)}>
-                      {name}
-                    </SelectItem>
-                  ))}
+                  {form.billingPeriod === "semiannual"
+                    ? MONTH_NAMES.slice(0, SEMIANNUAL_INTERVAL_MONTHS).map((name, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>
+                          {name} and {MONTH_NAMES[i + SEMIANNUAL_INTERVAL_MONTHS]}
+                        </SelectItem>
+                      ))
+                    : MONTH_NAMES.map((name, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>
+                          {name}
+                        </SelectItem>
+                      ))}
                 </SelectContent>
               </Select>
             </div>

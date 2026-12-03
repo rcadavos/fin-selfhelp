@@ -74,6 +74,14 @@ export function ScrollToTopButton() {
         // The landing page's chat launcher owns the corner: stack above it, centred
         // on it, and higher again while it has lifted over the cookie notice.
         "[body:has(#prospect-chat-launcher)_&]:bottom-24 [body:has(#prospect-chat-launcher)_&]:end-[1.875rem] [body:has(#prospect-chat-launcher):has(#cookie-consent-banner)_&]:bottom-40",
+        // App shell, phone: clear the bottom navbar (64px), centred on Otto's
+        // launcher column (right-4, 56px), and above that launcher (top at 136px)
+        // when it's shown. The `:not()` keeps the two bottoms mutually exclusive,
+        // so neither depends on Tailwind's output order.
+        "max-md:[body:has(#app-bottom-navbar)_&]:end-[1.375rem] max-md:[body:has(#app-bottom-navbar):not(:has(#ask-otto-launcher))_&]:bottom-20 max-md:[body:has(#ask-otto-launcher)_&]:bottom-[9.5rem]",
+        // App shell, computer: stack above the Add Entry button (top at 80px), or
+        // above Otto's launcher (top at 152px) when it's shown, centred on both.
+        "md:[body:has(#add-entry-fab)_&]:end-[1.875rem] md:[body:has(#ask-otto-launcher)_&]:end-[1.875rem] md:[body:has(#add-entry-fab):not(:has(#ask-otto-launcher))_&]:bottom-24 md:[body:has(#ask-otto-launcher)_&]:bottom-[10.5rem]",
         visible ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
       )}
     >

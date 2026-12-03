@@ -17,6 +17,7 @@ import { AppModeGuard } from "@/components/app/app-mode-guard";
 import { AddEntryPanel } from "@/components/dashboard/add-entry-panel";
 import { AiChatWidget } from "@/components/app/ai-chat-widget";
 import { BillsModeToggle } from "@/components/app/bills-mode-toggle";
+import { ADD_ENTRY_FAB_ID } from "@/lib/constants/floating-buttons";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, loading } = useUser();
@@ -72,6 +73,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               On mobile the bottom navbar already provides the center "+" FAB. */}
           {showQuickAddEntry ? (
             <button
+              // The id is what the scroll-to-top button's `:has()` classes look for.
+              id={ADD_ENTRY_FAB_ID}
               type="button"
               onClick={() => setAddEntryOpen(true)}
               aria-label="Add entry"

@@ -10,6 +10,9 @@ import { loadSharedBillsData, granteeSharedToggleBillPayment, type BillRow, type
 import { getCurrentPaidMonth } from "@/lib/paid-month";
 import { formatCurrency, cn } from "@/lib/utils";
 import { getDueDayOfMonthFromYmd, effectiveDueDateInPaidMonth, parseYmToYearMonth } from "@/lib/expense-due-date";
+import { semiannualDueMonths0 } from "@/lib/shared/billing-period";
+import { effectiveBillDueDate } from "@/lib/planned-expenses/grouping";
+import { BILLING_PERIODS, BILLING_PERIOD_LABELS, type BillingPeriod } from "@/lib/constants/bills";
 import { Button } from "@/components/ui/button";
 
 const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -19,6 +22,11 @@ function formatDueDay(bill: BillRow, paidMonth: string): string {
     const day = getDueDayOfMonthFromYmd(bill.due_date);
     const monthName = MONTH_NAMES[(bill.due_month ?? 1) - 1] ?? "";
     return `${monthName} ${day}`;
+  }
+  if (bill.billing_period === "semiannual") {
+    const day = getDueDayOfMonthFromYmd(bill.due_date);
+    const [first0, second0] = semiannualDueMonths0(bill.due_month);
+    return `${MONTH_NAMES[first0]} and ${MONTH_NAMES[second0]} ${day}`;
   }
   if (bill.billing_period === "quarterly") {
     const day = getDueDayOfMonthFromYmd(bill.due_date);
@@ -33,25 +41,7 @@ function formatDueDay(bill: BillRow, paidMonth: string): string {
   return `Due ${eff.getDate()} ${MONTH_NAMES[eff.getMonth()]}`;
 }
 
-function effectiveBillDueDate(bill: BillRow, today: Date, paidMonthYm: string): Date | null {
-  const dueDay = getDueDayOfMonthFromYmd(bill.due_date);
-  if (!dueDay) return null;
-  if (bill.billing_period === "yearly") {
-    const dueMonth1 = bill.due_month ?? 1;
-    const year = today.getFullYear();
-    const lastDay = new Date(year, dueMonth1, 0).getDate();
-    return new Date(year, dueMonth1 - 1, Math.min(dueDay, lastDay));
-  }
-  if (bill.billing_period === "quarterly") {
-    const qStartMonth = Math.floor(today.getMonth() / 3) * 3;
-    const year = today.getFullYear();
-    const lastDay = new Date(year, qStartMonth + 1, 0).getDate();
-    return new Date(year, qStartMonth, Math.min(dueDay, lastDay));
-  }
-  return effectiveDueDateInPaidMonth(bill.due_date, paidMonthYm);
-}
-
-type PeriodTab = "monthly" | "quarterly" | "yearly";
+type PeriodTab = BillingPeriod;
 
 type Props = { params: Promise<{ grantorUserId: string }> };
 
@@ -122,11 +112,13 @@ export function SharedPartnerBillsPage({ params }: Props) {
     };
   }, [filteredBills, paidIds, paymentAmountByBillId]);
 
-  const tabCounts = useMemo(() => ({
-    monthly: bills.filter((b) => b.billing_period === "monthly").length,
-    quarterly: bills.filter((b) => b.billing_period === "quarterly").length,
-    yearly: bills.filter((b) => b.billing_period === "yearly").length,
-  }), [bills]);
+  const tabCounts = useMemo(
+    () =>
+      Object.fromEntries(
+        BILLING_PERIODS.map((period) => [period, bills.filter((b) => b.billing_period === period).length]),
+      ) as Record<PeriodTab, number>,
+    [bills],
+  );
 
   async function handleToggle(billId: string) {
     if (!data) return;
@@ -208,18 +200,18 @@ export function SharedPartnerBillsPage({ params }: Props) {
       {/* Tabs + list */}
       <div>
         <div className="mb-3 flex items-center gap-1 surface border bg-muted/40 w-fit p-0.5">
-          {(["monthly", "quarterly", "yearly"] as PeriodTab[]).map((tab) => (
+          {BILLING_PERIODS.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={cn(
-                "rounded-lg px-2.5 py-1 text-xs font-medium transition-colors capitalize",
+                "rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
                 activeTab === tab
                   ? "bg-background text-foreground"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {tab}
+              {BILLING_PERIOD_LABELS[tab]}
               {tabCounts[tab] > 0 && <span className="ml-1 opacity-60">{tabCounts[tab]}</span>}
             </button>
           ))}
@@ -228,7 +220,7 @@ export function SharedPartnerBillsPage({ params }: Props) {
         <div className="space-y-2">
           {sortedBills.length === 0 ? (
             <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
-              No {activeTab} bills.
+              No {BILLING_PERIOD_LABELS[activeTab].toLowerCase()} bills.
             </div>
           ) : (
             sortedBills.map((bill) => {

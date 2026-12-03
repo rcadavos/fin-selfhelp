@@ -6,6 +6,7 @@
 
 import type { BillCarryOverHistoryRow, BillPaymentHistoryRow, BillRow } from "@/actions/bills";
 import { getDueDayOfMonthFromYmd } from "@/lib/expense-due-date";
+import { semiannualDueMonths0 } from "@/lib/shared/billing-period";
 import { shiftPaidMonth } from "@/lib/paid-month";
 import { roundMoney } from "@/lib/planned-expenses/carry-over";
 import { ordinal } from "@/lib/shared/number-format";
@@ -13,7 +14,7 @@ import { formatCurrency } from "@/lib/utils";
 
 /**
  * When a bill falls due, in words: "15th of every month", "15th of Jan, Apr, Jul
- * and Oct" or "Mar 15, every year". Null when it has no due day.
+ * and Oct", "15th of Mar and Sep" or "Mar 15, every year". Null when it has no due day.
  */
 export function billDueLabel(bill: Pick<BillRow, "due_date" | "billing_period" | "due_month">): string | null {
   const day = getDueDayOfMonthFromYmd(bill.due_date);
@@ -21,6 +22,12 @@ export function billDueLabel(bill: Pick<BillRow, "due_date" | "billing_period" |
   if (bill.billing_period === "yearly") {
     const month = new Date(2000, (bill.due_month ?? 1) - 1, 1).toLocaleDateString("en-PH", { month: "short" });
     return `${month} ${day}, every year`;
+  }
+  if (bill.billing_period === "semiannual") {
+    const [first, second] = semiannualDueMonths0(bill.due_month).map((month0) =>
+      new Date(2000, month0, 1).toLocaleDateString("en-PH", { month: "short" }),
+    );
+    return `${ordinal(day)} of ${first} and ${second}`;
   }
   if (bill.billing_period === "quarterly") return `${ordinal(day)} of Jan, Apr, Jul and Oct`;
   return `${ordinal(day)} of every month`;

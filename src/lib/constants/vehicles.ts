@@ -67,16 +67,3 @@ export const VEHICLE_SPEND_CATEGORIES: { key: VehicleSpendCategoryKey; label: st
   { key: "fees", label: "Parking, tolls & fees" },
   { key: "other", label: "Other" },
 ];
-
-export const VEHICLE_BILL_PERIOD_LABELS: Record<"monthly" | "quarterly" | "yearly", string> = {
-  monthly: "Monthly",
-  quarterly: "Quarterly",
-  yearly: "Yearly",
-};
-
-/** How many months one payment of each billing period covers, for a bill's monthly cost. */
-export const VEHICLE_BILL_PERIOD_MONTHS: Record<"monthly" | "quarterly" | "yearly", number> = {
-  monthly: 1,
-  quarterly: 3,
-  yearly: 12,
-};

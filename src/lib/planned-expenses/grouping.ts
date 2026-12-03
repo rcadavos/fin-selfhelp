@@ -2,9 +2,10 @@
  * Derivations behind the Bills board.
  *
  * The board answers "what lands when, and can I cover it?", so rows are bucketed
- * by urgency rather than by billing period: a quarterly bill due in August IS part
- * of August. Everything here is pure — the board and its panels read the same
- * derived rows, so a subtotal can never disagree with the list above it.
+ * by urgency rather than by billing period: a yearly bill due in August IS part
+ * of August, and of no other month. Everything here is pure — the board and its
+ * panels read the same derived rows, so a subtotal can never disagree with the
+ * list above it.
  */
 
 import type { BillRow } from "@/actions/bills";
@@ -13,6 +14,7 @@ import {
   effectiveDueDateInPaidMonth,
   parseYmToYearMonth,
 } from "@/lib/expense-due-date";
+import { isBillDueInPaidMonth, semiannualDueMonths0 } from "@/lib/shared/billing-period";
 import { DUE_SOON_DAYS, SETTLED_AFTER_DAYS } from "@/lib/constants/planned-expenses";
 import {
   billAmountDue,
@@ -169,8 +171,9 @@ export function startOfToday(): Date {
  * The date a bill actually falls due inside `paidMonthYm`.
  *
  * Yearly bills land in their stored `due_month`; quarterly bills land in the first
- * month of the viewed quarter; monthly bills land in the viewed month. The day is
- * clamped to the length of the target month so "the 31st" still resolves in February.
+ * month of the viewed quarter; semi-annual bills land in the later of their two due
+ * months on or before the viewed month; monthly bills land in the viewed month. The
+ * day is clamped to the length of the target month so "the 31st" still resolves in February.
  */
 export function effectiveBillDueDate(
   bill: BillRow,
@@ -197,6 +200,20 @@ export function effectiveBillDueDate(
     return new Date(year, qStartMonth, Math.min(dueDay, lastDay));
   }
 
+  if (bill.billing_period === "semiannual") {
+    const viewedYear = ym?.year ?? today.getFullYear();
+    const viewed0 = ym ? ym.month1to12 - 1 : today.getMonth();
+    const [first0, second0] = semiannualDueMonths0(bill.due_month);
+    const [year, month0] =
+      viewed0 >= second0
+        ? [viewedYear, second0]
+        : viewed0 >= first0
+          ? [viewedYear, first0]
+          : [viewedYear - 1, second0];
+    const lastDay = new Date(year, month0 + 1, 0).getDate();
+    return new Date(year, month0, Math.min(dueDay, lastDay));
+  }
+
   return effectiveDueDateInPaidMonth(bill.due_date, paidMonthYm);
 }
 
@@ -221,7 +238,34 @@ export type BuildRowsInput = {
 };
 
 /**
+ * The bills the Bills list shows for `paidMonth`: those that fall due in it (a
+ * quarterly bill in Jan, Apr, Jul and Oct, a semi-annual bill in its two months, a
+ * yearly bill in its own month; see `isBillDueInPaidMonth`), plus any with a payment
+ * already recorded for it whatever its period, so that payment stays visible and can
+ * still be undone.
+ */
+export function billsForMonth(
+  bills: BillRow[],
+  {
+    paidMonth,
+    paymentAmountByBillId,
+    failedBillIds,
+  }: Pick<BuildRowsInput, "paidMonth" | "paymentAmountByBillId" | "failedBillIds">
+): BillRow[] {
+  return bills.filter(
+    (bill) =>
+      isBillDueInPaidMonth(bill, paidMonth) ||
+      paymentAmountByBillId[bill.id] !== undefined ||
+      failedBillIds.has(bill.id)
+  );
+}
+
+/**
  * Turns raw bills + this month's payment rows into the board's row model.
+ *
+ * Every bill passed in gets a row; the Bills list narrows them with `billsForMonth`
+ * first. A bill that does not fall due this month has no due date in it, so it is
+ * never overdue or due there.
  *
  * A bill is only fully paid once nothing is outstanding — a partial payment leaves
  * it in whichever urgency bucket its due date puts it, because it still needs you.
@@ -256,7 +300,9 @@ export function buildPlannedExpenseRows({
     const isPartial = !isCarried && amountPaid > 0 && !isSettled;
     const hasAnyPayment = amountPaid > 0;
     const isFailed = !isCarried && !hasAnyPayment && failedBillIds.has(bill.id);
-    const due = effectiveBillDueDate(bill, today, paidMonth);
+    const due = isBillDueInPaidMonth(bill, paidMonth)
+      ? effectiveBillDueDate(bill, today, paidMonth)
+      : null;
     const daysFromToday = due ? daysBetween(today, due) : null;
     const paidAtIso = hasAnyPayment ? paidAtByBillId[bill.id] : undefined;
     const paidAtParsed = paidAtIso ? new Date(paidAtIso) : null;

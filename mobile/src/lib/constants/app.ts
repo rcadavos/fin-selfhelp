@@ -10,6 +10,8 @@ export const WEB_ROUTES = {
   forgotPassword: "/forgot-password",
   dashboard: "/dashboard",
   accounts: "/dashboard/accounts",
+  /** A bill's own page is `${bills}/<id>`. */
+  bills: "/dashboard/bills",
 } as const;
 
 /**
@@ -24,6 +26,8 @@ export const WEB_API_ROUTES = {
   twoFactorSignInResend: "/api/auth/two-factor/sign-in/resend",
   twoFactorSettings: "/api/auth/two-factor/settings",
   twoFactorSettingsConfirm: "/api/auth/two-factor/settings/confirm",
+  billMarkPaid: "/api/bills/mark-paid",
+  billMarkUnpaid: "/api/bills/mark-unpaid",
 } as const;
 
 /**

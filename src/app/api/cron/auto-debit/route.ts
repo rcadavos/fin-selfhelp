@@ -36,7 +36,7 @@ function effectiveDueDate(
     return new Date(now.getFullYear(), month0, Math.min(day, last));
   }
 
-  // For monthly/quarterly find the candidate date that matches today's month
+  // For monthly, quarterly and semi-annual bills, find the candidate date in today's month
   const candidates = getCandidateDueDatesForBill(bill, now);
   return candidates.find((c) => c.getMonth() === now.getMonth() && c.getFullYear() === now.getFullYear()) ?? null;
 }

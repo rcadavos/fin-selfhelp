@@ -17,6 +17,7 @@ import { AssistantChat } from "@/components/app/ai/assistant-chat";
 import { subscriptionCapabilitiesQueryOptions } from "@/lib/query/subscription-user";
 import { Otto } from "@/components/mascot/otto";
 import { ASSISTANT_NAME } from "@/lib/constants/mascot";
+import { ASK_OTTO_LAUNCHER_ID } from "@/lib/constants/floating-buttons";
 
 /**
  * Floating "Ask Otto" launcher (Otto's face) mounted app-wide for Pro/Premium members
@@ -47,6 +48,8 @@ export function AiChatWidget() {
   return (
     <>
       <button
+        // The id is what the scroll-to-top button's `:has()` classes look for.
+        id={ASK_OTTO_LAUNCHER_ID}
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Open ${ASSISTANT_NAME}`}

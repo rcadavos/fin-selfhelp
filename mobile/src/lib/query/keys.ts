@@ -3,5 +3,8 @@ export const queryKeys = {
   all: ["omni-trak"] as const,
   accounts: () => [...queryKeys.all, "accounts"] as const,
   accountBalances: () => [...queryKeys.accounts(), "balances"] as const,
+  bills: () => [...queryKeys.all, "bills"] as const,
+  billsMonth: (month: string) => [...queryKeys.bills(), "month", month] as const,
+  bill: (id: string) => [...queryKeys.bills(), "bill", id] as const,
   twoFactorStatus: () => [...queryKeys.all, "two-factor-status"] as const,
 };

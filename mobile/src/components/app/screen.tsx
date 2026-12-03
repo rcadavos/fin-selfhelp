@@ -36,6 +36,8 @@ export function Screen({ title, subtitle, children, onRefresh, back = false }: S
     <ScrollView
       className="flex-1 bg-background"
       contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 32 }}
+      // A tap on a button or chip counts while the keyboard is up, instead of only closing it.
+      keyboardShouldPersistTaps="handled"
       refreshControl={
         onRefresh ? (
           <RefreshControl

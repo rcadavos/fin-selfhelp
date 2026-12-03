@@ -3,6 +3,8 @@
  * are ignored for display — we normalize new writes to 1970-01-{DD}).
  */
 
+import { semiannualDueMonths0 } from "@/lib/shared/billing-period";
+
 const YMD = /^(\d{4})-(\d{2})-(\d{2})$/;
 const YM = /^(\d{4})-(\d{2})$/;
 
@@ -69,6 +71,7 @@ export function normalizeDueDateForStorage(pickerYmd: string): string | null {
  * Returns candidate due dates for a bill, respecting its billing_period:
  * - monthly (default): checks prev/curr/next month (same as getCandidateDueDates)
  * - quarterly: checks prev/curr/next calendar quarter start (Jan/Apr/Jul/Oct)
+ * - semiannual: checks both of its due months in the prev/curr/next year
  * - yearly: checks prev/curr/next year at the bill's specific due_month
  */
 export function getCandidateDueDatesForBill(
@@ -88,6 +91,17 @@ export function getCandidateDueDatesForBill(
     for (const y of [refYear - 1, refYear, refYear + 1]) {
       const lastDay = lastDayOfMonth(y, month0 + 1);
       candidates.push(new Date(y, month0, Math.min(day, lastDay)));
+    }
+    return candidates;
+  }
+
+  if (bill.billing_period === "semiannual") {
+    const candidates: Date[] = [];
+    for (const y of [refYear - 1, refYear, refYear + 1]) {
+      for (const month0 of semiannualDueMonths0(bill.due_month)) {
+        const lastDay = lastDayOfMonth(y, month0 + 1);
+        candidates.push(new Date(y, month0, Math.min(day, lastDay)));
+      }
     }
     return candidates;
   }

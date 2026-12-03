@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Ellipsis, LayoutDashboard, Wallet } from "lucide-react-native";
+import { Ellipsis, LayoutDashboard, Receipt, Wallet } from "lucide-react-native";
 
 import { useThemeColors } from "@/hooks/use-theme";
 
@@ -21,6 +21,13 @@ export default function TabsLayout() {
         options={{
           title: "Dashboard",
           tabBarIcon: ({ color, size }) => <LayoutDashboard color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="bills"
+        options={{
+          title: "Bills",
+          tabBarIcon: ({ color, size }) => <Receipt color={color} size={size} />,
         }}
       />
       <Tabs.Screen

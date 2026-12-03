@@ -69,11 +69,13 @@ import { DashboardSkeleton } from "./dashboard-skeleton";
 import {
   PlannedExpenseFormDialog as BillDialog,
   billToForm,
+  dueMonthToPersist,
   reminderDaysToPersist,
   EMPTY_BILL_FORM as EMPTY_FORM,
   type BillFormState,
 } from "@/components/dashboard/planned-expense-form-dialog";
 import {
+  billsForMonth,
   buildPlannedExpenseRows,
   groupPlannedExpenses,
   summarisePlannedExpenses,
@@ -363,11 +365,11 @@ export function BillsBoard() {
 
   // ── Derived board model ────────────────────────────────────────────────────
   // Every panel below reads these same rows, so a subtotal can never disagree
-  // with the list it sits above.
+  // with the list it sits above. Only this month's bills: a yearly bill shows in its month.
   const rows = useMemo(
     () =>
       buildPlannedExpenseRows({
-        bills,
+        bills: billsForMonth(bills, { paidMonth, paymentAmountByBillId, failedBillIds: failedIds }),
         paymentAmountByBillId,
         paidAtByBillId,
         failedBillIds: failedIds,
@@ -660,7 +662,7 @@ export function BillsBoard() {
         form.note,
         dueDateYmd,
         form.billingPeriod,
-        form.billingPeriod === "yearly" ? parseInt(form.dueMonth, 10) : undefined,
+        dueMonthToPersist(form),
         form.notes,
         reminderDaysToPersist(form, autoDebitEnabled),
         "both",
@@ -689,7 +691,7 @@ export function BillsBoard() {
         form.note,
         dueDateYmd,
         form.billingPeriod,
-        form.billingPeriod === "yearly" ? parseInt(form.dueMonth, 10) : undefined,
+        dueMonthToPersist(form),
         form.notes,
         reminderDaysToPersist(form, autoDebitEnabled),
         "both",

@@ -8,6 +8,8 @@ import { ArrowUp, Check, Eye, EyeOff, List, Plus, Receipt, TriangleAlert, Wallet
 import { useUser } from "@/hooks/use-user";
 import { useAppMode } from "@/hooks/use-app-mode";
 import { parseYmToYearMonth, effectiveDueDateInPaidMonth } from "@/lib/expense-due-date";
+import { isBillDueInPaidMonth } from "@/lib/shared/billing-period";
+import type { BillingPeriod } from "@/lib/constants/bills";
 import { getCurrentPaidMonth } from "@/lib/paid-month";
 import { billAmountDue } from "@/lib/planned-expenses/carry-over";
 import { billsDataQueryOptions } from "@/lib/query/bills";
@@ -67,29 +69,20 @@ function useLocalDay(locale: string): { greeting: string; date: string } | null 
 type DashboardBillStatRow = {
   id: string;
   amount: number;
-  billing_period: "monthly" | "quarterly" | "yearly";
+  billing_period: BillingPeriod;
   due_month?: number | null;
   created_at?: string;
   end_date?: string | null;
 };
 
 function isBillApplicableInMonth(bill: DashboardBillStatRow, paidMonthYm: string): boolean {
-  const ym = parseYmToYearMonth(paidMonthYm);
-  if (!ym) return false;
-
   const createdYm = bill.created_at?.slice(0, 7);
   if (createdYm && createdYm > paidMonthYm) return false;
 
   const endYm = bill.end_date?.slice(0, 7);
   if (endYm && endYm < paidMonthYm) return false;
 
-  if (bill.billing_period === "yearly") {
-    return (bill.due_month ?? 1) === ym.month1to12;
-  }
-  if (bill.billing_period === "quarterly") {
-    return [1, 4, 7, 10].includes(ym.month1to12);
-  }
-  return true;
+  return isBillDueInPaidMonth(bill, paidMonthYm);
 }
 
 /** One of the two big figures in "Your money at a glance". */

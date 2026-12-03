@@ -30,7 +30,7 @@ export function billAmountDue(
 /**
  * Whether a bill can be carried out of the month it is viewed in, into `toMonth`.
  *
- * Only monthly bills carry over: a quarterly or yearly bill has no "next month" to
+ * Only monthly bills carry over: a quarterly, semi-annual or yearly bill has no "next month" to
  * land in. It needs something still owed, must not be carried already, and must
  * still be running in `toMonth`.
  */

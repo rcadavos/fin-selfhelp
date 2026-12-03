@@ -20,6 +20,7 @@ import type { AccountRow } from "@/actions/accounts";
 import type { VehicleRow } from "@/actions/vehicles";
 import type { PlannedExpenseRow, PlannedExpenseStatus } from "@/lib/planned-expenses/grouping";
 import { labelForVehicleExpenseCategory } from "@/lib/constants/vehicle-categories";
+import { BILLING_PERIOD_TAGS } from "@/lib/constants/bills";
 import {
   LEDGER_GRID_COLS,
   PLANNED_EXPENSE_STAMP_VARIANT,
@@ -35,12 +36,6 @@ const SEVERITY_RAIL: Partial<Record<PlannedExpenseStatus, string>> = {
   overdue: "before:bg-destructive",
   failed: "before:bg-destructive",
   partial: "before:bg-info",
-};
-
-const PERIOD_TAG: Record<string, string> = {
-  monthly: "MO",
-  quarterly: "QTR",
-  yearly: "YR",
 };
 
 /** Roomier than the default menu item: this menu is the main way to act on a bill. */
@@ -242,7 +237,7 @@ export function ExpenseRow({
         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground">
           <span style={{ color: categoryColor }}>{categoryLabel}</span>
           <span className="rounded-full border border-hairline-strong px-1.5 py-px font-mono text-[9.5px] tracking-wider">
-            {PERIOD_TAG[bill.billing_period] ?? bill.billing_period}
+            {BILLING_PERIOD_TAGS[bill.billing_period] ?? bill.billing_period}
           </span>
           {remindersProminent && (
             <span

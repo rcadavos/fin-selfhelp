@@ -5,7 +5,7 @@ import { Amount } from "@/components/passbook/amount";
 import { LedgerRow } from "@/components/passbook/dot-leader";
 import { reminderLabelFor } from "@/components/dashboard/planned-expenses/expense-row";
 import { billDueLabel } from "@/lib/planned-expenses/bill-history";
-import { BILL_PERIOD_LABELS } from "@/lib/constants/planned-expenses";
+import { BILLING_PERIOD_LABELS } from "@/lib/constants/bills";
 import { labelForVehicleExpenseCategory } from "@/lib/constants/vehicle-categories";
 import { cn } from "@/lib/utils";
 import type { AccountRow } from "@/actions/accounts";
@@ -47,7 +47,7 @@ export function BillDetailsCard({
   const rows: { label: string; value: React.ReactNode }[] = [
     { label: "Amount", value: <Amount value={bill.amount} currency={currency} /> },
     { label: "Category", value: categoryLabel },
-    { label: "Repeats", value: BILL_PERIOD_LABELS[bill.billing_period] },
+    { label: "Repeats", value: BILLING_PERIOD_LABELS[bill.billing_period] },
     { label: "Due", value: billDueLabel(bill) },
     { label: "Ends", value: bill.end_date ? longDate(bill.end_date) : null },
     ...(showAccount

@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import {
   PlannedExpenseFormDialog,
   billToForm,
+  dueMonthToPersist,
   reminderDaysToPersist,
   type BillFormState,
 } from "@/components/dashboard/planned-expense-form-dialog";
@@ -52,6 +53,7 @@ import { invalidateNotificationQueries } from "@/lib/query/notifications";
 import { getCurrentPaidMonth, paidMonthName, shiftPaidMonth } from "@/lib/paid-month";
 import { buildPlannedExpenseRows } from "@/lib/planned-expenses/grouping";
 import { canCarryOverBill } from "@/lib/planned-expenses/carry-over";
+import { dueMonthForStorage } from "@/lib/shared/billing-period";
 import {
   billDueLabel,
   buildBillHistoryMonths,
@@ -304,7 +306,7 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
         form.note,
         dueDateYmd,
         form.billingPeriod,
-        form.billingPeriod === "yearly" ? parseInt(form.dueMonth, 10) : undefined,
+        dueMonthToPersist(form),
         form.notes,
         reminderDaysToPersist(form, autoDebitAvailable),
         "both",
@@ -329,7 +331,7 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
         due_date: dueDateYmd,
         end_date: form.endDate || null,
         billing_period: form.billingPeriod,
-        due_month: form.billingPeriod === "yearly" ? parseInt(form.dueMonth, 10) : undefined,
+        due_month: dueMonthForStorage(form.billingPeriod, dueMonthToPersist(form)) ?? undefined,
         reminder_days_before: reminderDaysToPersist(form, autoDebitAvailable) ?? null,
         reminder_channel: "both",
         account_id: form.accountId || undefined,

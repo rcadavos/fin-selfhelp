@@ -81,7 +81,7 @@ export default function MoreScreen() {
             <View className="flex-1 gap-0.5">
               <Text className="text-base font-medium text-foreground">Open the full app</Text>
               <Text className="text-xs text-muted-foreground">
-                Bills, expenses, goals and the assistant live on the web for now.
+                Expenses, goals and the assistant live on the web for now.
               </Text>
             </View>
             <ChevronRight color={colors["muted-foreground"]} size={18} />

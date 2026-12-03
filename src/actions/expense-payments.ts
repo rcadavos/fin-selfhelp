@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getRecentPaidMonths } from "@/lib/paid-month";
+import { isBillDueInPaidMonth } from "@/lib/shared/billing-period";
 
 export type PaymentMonthStats = {
   month: string;
@@ -282,15 +283,11 @@ export async function getMonthlyBreakdown(
   //   quarterly → only Jan/Apr/Jul/Oct (consistent with bills-board)
   //   yearly    → only when due_month matches
   function isBillDueInMonth(bill: typeof allBills[number], ym: string): boolean {
-    const m1to12 = Number(ym.split("-")[1]);
-    if (!Number.isFinite(m1to12)) return false;
     const createdYm = (bill.created_at as string | null)?.slice(0, 7);
     if (createdYm && createdYm > ym) return false;
     const endYm = (bill.end_date as string | null)?.slice(0, 7);
     if (endYm && endYm < ym) return false;
-    if (bill.billing_period === "yearly") return (bill.due_month ?? 1) === m1to12;
-    if (bill.billing_period === "quarterly") return [1, 4, 7, 10].includes(m1to12);
-    return true; // monthly
+    return isBillDueInPaidMonth(bill, ym);
   }
 
   const stats: MonthlyBreakdownPoint[] = monthKeys.map((month) => {

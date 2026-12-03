@@ -14,11 +14,8 @@
 import type { VehicleRow, VehicleSpendEntry } from "@/actions/vehicles";
 import { shiftPaidMonth } from "@/lib/paid-month";
 import { isVehicleExpenseCategoryValue } from "@/lib/constants/vehicle-categories";
-import {
-  VEHICLE_BILL_PERIOD_MONTHS,
-  VEHICLE_SPEND_CATEGORIES,
-  type VehicleSpendCategoryKey,
-} from "@/lib/constants/vehicles";
+import { VEHICLE_SPEND_CATEGORIES, type VehicleSpendCategoryKey } from "@/lib/constants/vehicles";
+import { BILLING_PERIOD_MONTHS, type BillingPeriod } from "@/lib/constants/bills";
 
 const MONTHS_LONG = [
   "January", "February", "March", "April", "May", "June",
@@ -189,7 +186,7 @@ export function spendDayGroups(entries: VehicleSpendEntry[]): SpendDayGroup[] {
     }));
 }
 
-/** What a bill costs per month: a quarterly bill counts a third of its amount, a yearly one a twelfth. */
-export function monthlyCost(amount: number, period: keyof typeof VEHICLE_BILL_PERIOD_MONTHS): number {
-  return amount / (VEHICLE_BILL_PERIOD_MONTHS[period] ?? 1);
+/** What a bill costs per month: a quarterly bill counts a third of its amount, a semi-annual one a sixth, a yearly one a twelfth. */
+export function monthlyCost(amount: number, period: BillingPeriod): number {
+  return amount / (BILLING_PERIOD_MONTHS[period] ?? 1);
 }

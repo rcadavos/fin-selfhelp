@@ -34,11 +34,12 @@ src/
     sign-in.tsx         Password (+ emailed two-step code) • Google • emailed sign-in link
     security.tsx        Turn two-step verification on or off
     auth/callback.tsx   Where Google and sign-in links return (deep link)
-    (tabs)/             Dashboard • Accounts • More
+    (tabs)/             Dashboard • Bills • Accounts • More
+    bills/              Add a bill • edit or delete one
   components/
     ui/                 Primitives: Button, Input, Card, Skeleton
     app/                App shell: Screen, ThemeRoot, ConfirmDialog, RouteErrorBoundary
-    accounts/           Feature components
+    accounts/ bills/    Feature components
   contexts/             UserProvider / useUser
   lib/
     api/                Data access: direct Supabase calls (the mobile "server actions")
@@ -60,6 +61,15 @@ must **not** move into the app. Expose it as a web API route that accepts the us
 access token (`Authorization: Bearer …`) and call that route from `src/lib/api`. On the
 web side, `getUserFromBearer()` in `src/lib/supabase/bearer.ts` resolves the user from
 that header (see `src/app/api/auth/mobile-sign-in/route.ts`).
+
+**Bills.** The Bills tab reads bills, payments and carry-overs straight from Supabase,
+and adds, edits and deletes a bill the same way (only its name, amount, period and due
+date; reminders, the account and auto-debit are left as they are). Marking a bill paid,
+or undoing it, moves money in the linked account, so it goes through
+`POST /api/bills/mark-paid` and `…/mark-unpaid`. Those routes run `markBillPaidAs` /
+`unmarkBillPaidAs` from the web's `src/lib/bills/payments.ts`, the same code as the web's
+Mark paid, as the Bearer-token user (`getBearerSession()`). Which months a bill falls due
+in comes from `@shared/billing-period`, so the app and the web list the same bills.
 
 ### Sign-in
 

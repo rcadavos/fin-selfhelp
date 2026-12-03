@@ -148,13 +148,6 @@ export const BILL_PANEL_METER_FILL = {
   partial: "bg-[hsl(213.5_81.1%_68.8%)]",
 } as const;
 
-/** How often a bill repeats, in words. */
-export const BILL_PERIOD_LABELS: Record<"monthly" | "quarterly" | "yearly", string> = {
-  monthly: "Monthly",
-  quarterly: "Quarterly",
-  yearly: "Yearly",
-};
-
 /** Months of a bill's history listed before "Show all". */
 export const BILL_HISTORY_PREVIEW = 12;
 
