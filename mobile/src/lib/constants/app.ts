@@ -12,6 +12,14 @@ export const WEB_ROUTES = {
   accounts: "/dashboard/accounts",
   /** A bill's own page is `${bills}/<id>`. */
   bills: "/dashboard/bills",
+  expenses: "/dashboard/expenses",
+  receivables: "/dashboard/receivables",
+  vehicles: "/dashboard/vehicles",
+  goals: "/dashboard/goals",
+  reminders: "/dashboard/to-do",
+  calculators: "/calculators",
+  referrals: "/dashboard/referrals",
+  feedback: "/dashboard/feedback",
 } as const;
 
 /**

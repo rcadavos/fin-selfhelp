@@ -5,11 +5,11 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/hooks/use-user";
 import { cn } from "@/lib/utils";
-import { Search, User } from "lucide-react";
-import { NotificationsMenu } from "@/components/notifications";
+import { Search } from "lucide-react";
+import { useNotifications } from "@/hooks/use-notifications";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { TextSizeMenu } from "@/components/text-size-menu";
 import { AccountDropdownMenu } from "@/components/app/account-dropdown-menu";
+import { AccountAvatar } from "@/components/app/account-avatar";
 import { SiteLogo } from "@/components/app/site-logo";
 import { MobileSearch } from "@/components/app/app-search";
 
@@ -17,6 +17,8 @@ export function AppHeader({ className }: { className?: string }) {
   const { user, loading } = useUser();
   const showAuthenticatedHeader = Boolean(user) || loading;
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  // Notifications live in the account menu here, so the avatar carries the unread dot.
+  const { unreadCount } = useNotifications();
 
   return (
     <header
@@ -49,7 +51,7 @@ export function AppHeader({ className }: { className?: string }) {
           {/* Spacer */}
           <div className="flex-1" />
 
-          {/* Right: Search → Text size → Theme → Notifications (→ Account on desktop) */}
+          {/* Right: Search → Theme → Account. Notifications and Text size are in the account menu. */}
           <div className="flex shrink-0 items-center gap-1">
             {showAuthenticatedHeader ? (
               <>
@@ -61,21 +63,25 @@ export function AppHeader({ className }: { className?: string }) {
                 >
                   <Search className="h-5 w-5" />
                 </button>
-                <TextSizeMenu />
                 <ThemeToggle />
-                <NotificationsMenu />
                 {loading ? (
-                  <span className="inline-block h-10 w-14 shrink-0 rounded-md bg-muted/80" aria-hidden />
+                  <span className="inline-block h-10 w-10 shrink-0 rounded-full bg-muted/80" aria-hidden />
                 ) : (
                   <AccountDropdownMenu
                     user={user!}
                     align="end"
+                    withHeaderTools
                     trigger={
                       <Button
                         variant="ghost"
-                        className="h-10 shrink-0 gap-1 rounded-md px-2 hover:bg-muted focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-border focus-visible:ring-offset-0"
+                        className="h-10 w-10 shrink-0 rounded-full p-0 hover:bg-muted focus-visible:bg-muted focus-visible:ring-1 focus-visible:ring-border focus-visible:ring-offset-0"
+                        aria-label={
+                          unreadCount > 0
+                            ? `Account menu, ${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
+                            : "Account menu"
+                        }
                       >
-                        <User className="h-4 w-4" />
+                        <AccountAvatar user={user!} size={32} showDot={unreadCount > 0} />
                       </Button>
                     }
                   />

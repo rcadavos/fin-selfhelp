@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -15,9 +15,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AddEntryPanel } from "@/components/dashboard/add-entry-panel";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { AppSidebar } from "@/components/app/app-sidebar";
-import { BillsModeToggle } from "@/components/app/bills-mode-toggle";
+import { isSidebarNavActive, navItems } from "@/components/app/app-sidebar";
+import { MoreMenuSheet } from "@/components/app/more-menu-sheet";
 import { useAppMode } from "@/hooks/use-app-mode";
 import { ADD_PLANNED_EXPENSE_ROUTE, type AppModeId } from "@/lib/constants/app-mode";
 import { APP_BOTTOM_NAVBAR_ID } from "@/lib/constants/floating-buttons";
@@ -63,6 +62,15 @@ export function BottomNavbar() {
 
   const { left: leftItems, right: rightItems } = MODE_ITEMS[mode];
   const canQuickAdd = isFeatureEnabled("quickAddEntry");
+  // The More sheet lists the sidebar's pages for this mode, minus the ones already on the bar.
+  const moreItems = useMemo(() => {
+    const barHrefs = new Set([...MODE_ITEMS[mode].left, ...MODE_ITEMS[mode].right].map((item) => item.href));
+    return navItems.filter(
+      (item) => (!item.feature || isFeatureEnabled(item.feature)) && !barHrefs.has(item.href)
+    );
+  }, [mode, isFeatureEnabled]);
+  // On a page from the sheet no bar item lights up, so More does.
+  const moreItemActive = moreItems.some((item) => isSidebarNavActive(pathname, item.href));
 
   function NavItem({ href, label, icon: Icon, exact, excludes }: BottomNavItem) {
     const isActive =
@@ -116,32 +124,25 @@ export function BottomNavbar() {
 
         {rightItems.map((item) => <NavItem key={item.href} {...item} />)}
 
-        {/* More — opens the full navigation */}
-        <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-          <SheetTrigger asChild>
+        {/* More — the Bills mode switch and every page the bar leaves out */}
+        <MoreMenuSheet
+          open={moreOpen}
+          onOpenChange={setMoreOpen}
+          items={moreItems}
+          trigger={
             <button
               type="button"
               className={cn(
                 "flex flex-1 flex-col items-center justify-center gap-1 py-3 transition-colors",
-                moreOpen ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                moreOpen || moreItemActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
               )}
               aria-label="More"
             >
               <MoreHorizontal className="h-6 w-6" />
               <span className="text-[10px] font-medium">More</span>
             </button>
-          </SheetTrigger>
-          <SheetContent side="left" className="w-64 border-none p-0">
-            <SheetHeader className="sr-only">
-              <SheetTitle>Navigation Menu</SheetTitle>
-            </SheetHeader>
-            <AppSidebar
-              className="flex h-full !static w-full border-r-0"
-              onNavigate={() => setMoreOpen(false)}
-              footerSlot={<BillsModeToggle className="justify-between" />}
-            />
-          </SheetContent>
-        </Sheet>
+          }
+        />
       </nav>
 
       {canQuickAdd && <AddEntryPanel open={addOpen} onClose={() => setAddOpen(false)} />}

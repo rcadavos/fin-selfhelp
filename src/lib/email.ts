@@ -14,6 +14,15 @@ import {
   REFERRAL_SIGNUP_REWARD_MONTHS,
   REFERRAL_CONVERSION_REWARD_MONTHS,
 } from "@/lib/constants/referral";
+import { MASCOT_NAME } from "@/lib/constants/mascot";
+import {
+  EMAIL_FROM_ADDRESS,
+  EMAIL_SENDER_NAME,
+  EMAIL_SIGN_OFF,
+  OTTO_REMINDS_YOU,
+  SECURITY_EMAIL_FROM_ADDRESS,
+  SECURITY_EMAIL_SIGN_OFF,
+} from "@/lib/constants/email";
 
 const UNSUB_PLACEHOLDER = "{{UNSUB_URL}}";
 
@@ -70,13 +79,51 @@ function logoLockupHtml(
             </tr>`;
 }
 
+/**
+ * Otto speaking: his head beside a green speech bubble. `bodyHtml` must already
+ * be escaped. Table-based so Gmail and Outlook keep the side-by-side layout.
+ */
+function ottoSaysHtml(siteUrl: string, bodyHtml: string): string {
+  return `<tr>
+              <td style="padding:18px 24px 0 24px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                  <tr>
+                    <td width="52" style="width:52px;vertical-align:top;padding-right:12px;">
+                      <img src="${siteUrl}/icons/otto-192.png" alt="${MASCOT_NAME}" width="48" height="48" style="display:block;width:48px;height:48px;border:0;outline:none;text-decoration:none;" />
+                    </td>
+                    <td style="vertical-align:top;padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:4px 14px 14px 14px;">
+                      <p style="margin:0;font-size:15px;line-height:1.7;color:#0f172a;">${bodyHtml}</p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>`;
+}
+
+/** Otto's sign-off line, set just above an email's footer. */
+function ottoSignOffHtml(padding = "20px 24px 0 24px"): string {
+  return `<tr>
+              <td style="padding:${padding};">
+                <p style="margin:0;font-size:14px;line-height:1.7;color:#334155;text-align:center;">${EMAIL_SIGN_OFF}</p>
+              </td>
+            </tr>`;
+}
+
+/**
+ * Inbox preview text: shown beside the subject in most clients, hidden in the
+ * body. Pass already-escaped text.
+ */
+function preheaderHtml(previewText: string): string {
+  return `<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f6f8fb;opacity:0;">${previewText}</div>`;
+}
+
 function getResendClient() {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   if (!apiKey) throw new Error("RESEND_API_KEY must be set");
   return new Resend(apiKey);
 }
 
-const FROM_ADDRESS = "OmniTrak <info@omnitrak.cloud>";
+const FROM_ADDRESS = EMAIL_FROM_ADDRESS;
 
 export async function sendWelcomeEmail(params: {
   to: string;
@@ -115,7 +162,7 @@ export async function sendWelcomeEmail(params: {
     "If you have any questions, feel free to reach out.",
     "",
     "Thanks for joining,",
-    "The OmniTrak Team",
+    EMAIL_SENDER_NAME,
   ].join("\n");
 
   const html = `<!doctype html>
@@ -234,6 +281,9 @@ export async function sendWelcomeEmail(params: {
               </td>
             </tr>
 
+            <!-- Sign-off -->
+            ${ottoSignOffHtml()}
+
             <!-- Footer -->
             <tr>
               <td style="padding:20px 24px 28px 24px;">
@@ -288,7 +338,7 @@ export async function sendPhoneChangedEmail(params: {
     "If you did not make this change, please secure your account immediately:",
     `${siteUrl}/account/security`,
     "",
-    "— The OmniTrak Team",
+    SECURITY_EMAIL_SIGN_OFF,
   ].join("\n");
 
   const html = `<!doctype html>
@@ -371,7 +421,7 @@ export async function sendPhoneChangedEmail(params: {
   try {
     const resend = getResendClient();
     const { error } = await resend.emails.send({
-      from: FROM_ADDRESS,
+      from: SECURITY_EMAIL_FROM_ADDRESS,
       to: params.to,
       subject,
       text,
@@ -385,6 +435,22 @@ export async function sendPhoneChangedEmail(params: {
   }
 }
 
+/** "Friday, December 4" (long) or "Dec 4" (short) for a YYYY-MM-DD day; the raw string if it won't parse. */
+function formatEmailDay(ymd: string, style: "long" | "short"): string {
+  const date = new Date(`${ymd}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return ymd;
+  return new Intl.DateTimeFormat(
+    "en-US",
+    style === "long"
+      ? { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" }
+      : { month: "short", day: "numeric", timeZone: "UTC" },
+  ).format(date);
+}
+
+/**
+ * The morning reminder email, in Otto's voice: "Otto wants to remind you about…".
+ * Lists every bill and to-do reminder due today.
+ */
 export async function sendReminderEmail(params: {
   to: string;
   items: { title: string; body: string }[];
@@ -393,18 +459,28 @@ export async function sendReminderEmail(params: {
 }): Promise<{ ok: boolean; error?: string }> {
   const siteUrl = getBaseUrl();
   const unsubUrl = params.userId ? generateUnsubscribeUrl(params.userId) : null;
-  const subject = `OmniTrak reminders for ${params.todayYmd}`;
+  const count = params.items.length;
+  const about = count === 1 ? "something" : `${count} things`;
+  const headline = `${OTTO_REMINDS_YOU} about ${about}`;
+  const longDay = formatEmailDay(params.todayYmd, "long");
+  // The date keeps each day's email out of the previous day's Gmail thread.
+  const subject = `${headline} • ${formatEmailDay(params.todayYmd, "short")}`;
+  const preview = params.items.map((item) => item.title).join(" • ");
 
   const text = [
-    `OmniTrak reminder summary for ${params.todayYmd}`,
+    `Hi there! It's ${MASCOT_NAME}, keeping an eye on your bills and reminders.`,
     "",
-    "You have reminders scheduled in OmniTrak:",
+    `${headline} today, ${longDay}:`,
     "",
-    ...params.items.map((item) => `- ${item.title}: ${item.body}`),
+    ...params.items.map((item) => `• ${item.title}\n  ${item.body}`),
     "",
-    `Review and manage your reminders: ${siteUrl}/dashboard/notifications`,
+    `See them in OmniTrak: ${siteUrl}/dashboard/notifications`,
     "",
-    "If you no longer wish to receive reminder emails, update your notification preferences in OmniTrak.",
+    EMAIL_SIGN_OFF,
+    "",
+    unsubUrl
+      ? `Unsubscribe from reminder emails: ${unsubUrl}`
+      : "To stop reminder emails, update your notification preferences in OmniTrak.",
   ].join("\n");
 
   const itemRows = params.items
@@ -414,9 +490,9 @@ export async function sendReminderEmail(params: {
               <td style="padding:0 0 8px 0;">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                   <tr>
-                    <td style="padding:12px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;">
-                      <p style="margin:0;font-size:14px;font-weight:700;color:#0f172a;">${item.title.replace(/</g, "&lt;")}</p>
-                      <p style="margin:5px 0 0 0;font-size:13px;line-height:1.6;color:#475569;">${item.body.replace(/</g, "&lt;")}</p>
+                    <td style="padding:12px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid ${BRAND_GREEN};border-radius:10px;">
+                      <p style="margin:0;font-size:14px;font-weight:700;color:#0f172a;">🔔 ${escapeHtml(item.title)}</p>
+                      <p style="margin:5px 0 0 0;font-size:13px;line-height:1.6;color:#475569;">${escapeHtml(item.body)}</p>
                     </td>
                   </tr>
                 </table>
@@ -431,9 +507,10 @@ export async function sendReminderEmail(params: {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     ${FONT_LINK_HTML}
-    <title>OmniTrak reminders</title>
+    <title>${escapeHtml(headline)}</title>
   </head>
-  <body style="margin:0;padding:0;background:#f6f8fb;font-family:'Schibsted Grotesk',Arial,Helvetica,sans-serif;color:#0f172a;">
+  <body style="margin:0;padding:0;background:#f6f8fb;font-family:${EMAIL_FONT_STACK};color:#0f172a;">
+    ${preheaderHtml(escapeHtml(preview))}
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f6f8fb;padding:24px 12px;">
       <tr>
         <td align="center">
@@ -445,18 +522,15 @@ export async function sendReminderEmail(params: {
             <!-- Heading -->
             <tr>
               <td style="padding:0 24px 0 24px;text-align:center;">
-                <h1 style="margin:0;font-size:24px;line-height:1.3;font-weight:700;color:#0f172a;">Today&apos;s reminders</h1>
+                <h1 style="margin:0;font-size:24px;line-height:1.3;font-weight:700;color:#0f172a;">${escapeHtml(headline)}</h1>
               </td>
             </tr>
 
-            <!-- Intro -->
-            <tr>
-              <td style="padding:14px 24px 0 24px;">
-                <p style="margin:0;font-size:15px;line-height:1.7;color:#334155;">
-                  Here are your scheduled reminders for <strong>${params.todayYmd}</strong>. Review them in OmniTrak to keep your expenses and bills on track.
-                </p>
-              </td>
-            </tr>
+            <!-- Otto's intro -->
+            ${ottoSaysHtml(
+              siteUrl,
+              `Hi there! It&#39;s ${MASCOT_NAME}, keeping an eye on your bills and reminders. Here&#39;s what needs you today, <strong>${escapeHtml(longDay)}</strong>.`,
+            )}
 
             <!-- Items -->
             <tr>
@@ -473,6 +547,9 @@ export async function sendReminderEmail(params: {
                 <a href="${siteUrl}/dashboard/notifications" style="display:inline-block;background:#16A34A;color:#ffffff;text-decoration:none;font-size:14px;font-weight:500;line-height:20px;padding:12px 18px;border-radius:8px;">View reminders in OmniTrak</a>
               </td>
             </tr>
+
+            <!-- Sign-off -->
+            ${ottoSignOffHtml()}
 
             <!-- Footer -->
             <tr>
@@ -523,7 +600,7 @@ function buildAdminBroadcastEmail(params: {
   unsubscribeUrl?: string;
 }): { subject: string; html: string; text: string } {
   const siteUrl = getBaseUrl();
-  const subject = params.subject.trim() || "A message from OmniTrak";
+  const subject = params.subject.trim() || `A message from ${MASCOT_NAME} at OmniTrak`;
   const bodyHtml = params.bodyHtml.trim();
   const bodyText = (params.bodyText.trim() || bodyHtml.replace(/<[^>]*>/g, "")).trim();
 
@@ -532,7 +609,7 @@ function buildAdminBroadcastEmail(params: {
     "",
     `Open OmniTrak: ${siteUrl}/dashboard`,
     "",
-    "— The OmniTrak Team",
+    EMAIL_SIGN_OFF,
   ].join("\n");
 
   const html = `<!doctype html>
@@ -734,7 +811,7 @@ export async function sendReceivableInviteEmail(params: {
     "Please log in to confirm or decline this:",
     params.inviteUrl,
     "",
-    "— The OmniTrak Team",
+    EMAIL_SIGN_OFF,
   ]
     .filter(Boolean)
     .join("\n");
@@ -804,6 +881,8 @@ export async function sendReceivableInviteEmail(params: {
               </td>
             </tr>
 
+            ${ottoSignOffHtml()}
+
             <tr>
               <td style="padding:20px 24px 28px 24px;">
                 <p style="margin:0;font-size:12px;line-height:1.7;color:#94a3b8;text-align:center;">
@@ -864,7 +943,7 @@ export async function sendReferralInviteEmail(params: {
     "• Set savings goals and watch them grow",
     "• Keep to-buy and to-do lists in one place",
     "",
-    "— The OmniTrak Team",
+    EMAIL_SIGN_OFF,
   ].join("\n");
 
   const html = `<!doctype html>
@@ -928,6 +1007,8 @@ export async function sendReferralInviteEmail(params: {
                 </p>
               </td>
             </tr>
+
+            ${ottoSignOffHtml()}
 
             <tr>
               <td style="padding:20px 24px 28px 24px;">
@@ -1011,7 +1092,7 @@ export async function sendRedesignAnnouncementEmail(params: {
     `Every ${REFERRAL_SIGNUPS_PER_REWARD} friends who join through your link earns you ${REFERRAL_SIGNUP_REWARD_MONTHS} free month of Pro, and every friend who upgrades earns you ${REFERRAL_CONVERSION_REWARD_MONTHS} more. It stacks, with no cap.`,
     params.referralLink,
     "",
-    "— The OmniTrak Team",
+    EMAIL_SIGN_OFF,
   ].join("\n");
 
   const html = `<!doctype html>
@@ -1114,6 +1195,8 @@ export async function sendRedesignAnnouncementEmail(params: {
                 </p>
               </td>
             </tr>
+
+            ${ottoSignOffHtml("20px 24px 16px 24px")}
 
             ${unsubUrl ? unsubscribeFooterHtml(unsubUrl) : `<tr><td style="padding:0 24px 24px 24px;text-align:center;"><p style="margin:0;font-size:11px;color:#94a3b8;">To stop receiving emails like this, update your <a href="${siteUrl}/account/notifications" style="color:#94a3b8;text-decoration:underline;">notification preferences</a>.</p></td></tr>`}
 
@@ -1491,7 +1574,7 @@ export async function sendTwoFactorCodeEmail(params: {
     notYou,
     ...(params.purpose === "sign_in" ? [`${siteUrl}/forgot-password`] : []),
     "",
-    "— The OmniTrak Team",
+    SECURITY_EMAIL_SIGN_OFF,
   ].join("\n");
 
   const html = `<!doctype html>
@@ -1578,7 +1661,7 @@ ${
   try {
     const resend = getResendClient();
     const { error } = await resend.emails.send({
-      from: FROM_ADDRESS,
+      from: SECURITY_EMAIL_FROM_ADDRESS,
       to: params.to,
       subject,
       text,

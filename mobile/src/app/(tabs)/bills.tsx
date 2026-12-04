@@ -5,16 +5,17 @@ import { Suspense, useState, useTransition } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { BillList, BillListSkeleton } from "@/components/bills/bill-list";
+import { BillPaymentError } from "@/components/bills/bill-payment-error";
 import { BillsSummaryCard, BillsSummaryCardSkeleton } from "@/components/bills/bills-summary-card";
 import { EmptyBills } from "@/components/bills/empty-bills";
 import { MonthSwitcher } from "@/components/bills/month-switcher";
 import { Screen, ScreenSection } from "@/components/app/screen";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useBillPayment } from "@/hooks/use-bill-payment";
 import { useThemeColors } from "@/hooks/use-theme";
-import { markBillPaid, markBillUnpaid, type BillMonthItem } from "@/lib/api/bills";
+import type { BillMonthItem } from "@/lib/api/bills";
 import { WEB_ROUTES } from "@/lib/constants/app";
-import { billsMonthQueryOptions, invalidateAfterBillChange, refetchBillQueries } from "@/lib/query/bills";
+import { billsMonthQueryOptions, refetchBillQueries } from "@/lib/query/bills";
 import { sortBillItems, summariseBills } from "@/lib/utils/bills";
 import { monthKey, monthName, startOfToday } from "@/lib/utils/month";
 import { openWebPath } from "@/lib/utils/open-web";
@@ -50,11 +51,9 @@ export default function BillsScreen() {
 
 function BillsContent({ month }: { month: string }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const colors = useThemeColors();
   const { data } = useSuspenseQuery(billsMonthQueryOptions(month));
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { pendingId, error, clearError, pay, undo } = useBillPayment(month);
 
   const today = startOfToday();
   const items = sortBillItems(data.items, today);
@@ -63,28 +62,11 @@ function BillsContent({ month }: { month: string }) {
   const addBill = () => router.push("/bills/new");
   const openBill = (item: BillMonthItem) => router.push({ pathname: "/bills/[id]", params: { id: item.bill.id } });
 
-  async function runPayment(item: BillMonthItem, action: "pay" | "undo") {
-    setError(null);
-    setPendingId(item.bill.id);
-    const res =
-      action === "pay" ? await markBillPaid(item.bill.id, month) : await markBillUnpaid(item.bill.id, month);
-    if (res.ok) await invalidateAfterBillChange(queryClient);
-    else setError(res.error);
-    setPendingId(null);
-  }
-
   return (
     <>
       {items.length > 0 ? <BillsSummaryCard summary={summary} currency={data.currency} /> : null}
 
-      {error ? (
-        <Card className="gap-3 border-destructive/40 p-4">
-          <Text accessibilityRole="alert" className="text-sm text-destructive">
-            {error}
-          </Text>
-          <Button label="OK" variant="outline" onPress={() => setError(null)} />
-        </Card>
-      ) : null}
+      {error ? <BillPaymentError message={error} onDismiss={clearError} /> : null}
 
       <ScreenSection
         title={`Bills in ${monthName(month)}`}
@@ -108,8 +90,8 @@ function BillsContent({ month }: { month: string }) {
             today={today}
             pendingId={pendingId}
             onOpen={openBill}
-            onPay={(item) => runPayment(item, "pay")}
-            onUndo={(item) => runPayment(item, "undo")}
+            onPay={pay}
+            onUndo={undo}
           />
         )}
       </ScreenSection>

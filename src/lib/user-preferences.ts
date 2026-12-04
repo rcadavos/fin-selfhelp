@@ -28,7 +28,7 @@ export type TimeFormatId = "12h" | "24h";
 export type { NumberGroupingId };
 
 export type UserPreferences = {
-  /** Which slice of the app is switched on (see `src/lib/constants/app-mode.ts`). */
+  /** Which slice of the app is switched on (see `src/lib/shared/app-mode.ts`). */
   appMode: AppModeId;
   dateFormat: DateFormatId;
   timeFormat: TimeFormatId;

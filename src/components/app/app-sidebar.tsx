@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -26,23 +25,23 @@ import { useAppMode } from "@/hooks/use-app-mode";
 import type { AppFeatureKey } from "@/lib/constants/app-mode";
 import { APP_TOOLBAR_HEIGHT_CLASS } from "@/lib/constants/top-bar";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, User } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { APP_VERSION } from "@/lib/version";
 import {
   AccountDropdownMenu,
-  getAccountAvatarUrl,
   getAccountDisplayName,
 } from "@/components/app/account-dropdown-menu";
+import { AccountAvatar } from "@/components/app/account-avatar";
 import { SiteLogo } from "@/components/app/site-logo";
 import { subscriptionStatusQueryOptions } from "@/lib/query/subscription-user";
 
-function isSidebarNavActive(pathname: string | null | undefined, href: string): boolean {
+export function isSidebarNavActive(pathname: string | null | undefined, href: string): boolean {
   if (!pathname) return false;
   if (href === "/dashboard") return pathname === "/dashboard";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-type SidebarNavItem = {
+export type SidebarNavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
@@ -51,7 +50,8 @@ type SidebarNavItem = {
   feature?: AppFeatureKey;
 };
 
-const navItems: readonly SidebarNavItem[] = [
+/** Also feeds the phone More sheet, which lists whatever the bottom bar leaves out. */
+export const navItems: readonly SidebarNavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, premium: false },
   { href: "/dashboard/accounts", label: "Accounts", icon: Wallet, premium: false, feature: "accounts" },
   { href: "/dashboard/expenses", label: "Expenses", icon: Banknote, premium: false, feature: "expenses" },
@@ -68,12 +68,9 @@ const navItems: readonly SidebarNavItem[] = [
 export function AppSidebar({
   className,
   onNavigate,
-  footerSlot,
 }: {
   className?: string;
   onNavigate?: () => void;
-  /** Rendered above the account card, e.g. the bills-mode switch in the phone More sheet. */
-  footerSlot?: React.ReactNode;
 }) {
   const pathname = usePathname();
   const { user } = useUser();
@@ -82,7 +79,6 @@ export function AppSidebar({
     ...subscriptionStatusQueryOptions(),
     enabled: !!user,
   });
-  const avatarUrl = user ? getAccountAvatarUrl(user) : null;
   const subscriptionLabel = subscriptionStatus?.hasPremiumAccess
     ? "Premium"
     : subscriptionStatus?.hasProAccess
@@ -148,7 +144,6 @@ export function AppSidebar({
           );
         })}
       </nav>
-      {footerSlot ? <div className="w-full shrink-0 border-t px-6 py-3">{footerSlot}</div> : null}
       <div className="w-full shrink-0 border-t bg-card p-3">
         <AccountDropdownMenu
           user={user}
@@ -160,20 +155,7 @@ export function AppSidebar({
               className="h-auto w-full justify-start gap-2 surface border border-border/60 bg-card px-2 py-2 text-left font-normal hover:bg-muted focus-visible:ring-1 focus-visible:ring-border focus-visible:ring-offset-0 dark:bg-transparent dark:hover:bg-white/5 dark:focus-visible:bg-white/5"
               aria-label="Account menu"
             >
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                {avatarUrl ? (
-                  <Image
-                    src={avatarUrl}
-                    alt=""
-                    width={32}
-                    height={32}
-                    className="h-full w-full rounded-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <User className="h-4 w-4" aria-hidden />
-                )}
-              </span>
+              <AccountAvatar user={user} size={32} />
               <span className="min-w-0 flex-1 text-left text-sm font-medium">
                 <span className="block truncate">{getAccountDisplayName(user)}</span>
                 <span

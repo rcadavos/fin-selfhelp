@@ -1,5 +1,5 @@
-import { useQueryClient, useSuspenseQueries } from "@tanstack/react-query";
-import { Link } from "expo-router";
+import { useQueryClient, useSuspenseQueries, useSuspenseQuery } from "@tanstack/react-query";
+import { Link, useRouter } from "expo-router";
 import { Suspense } from "react";
 import { Text } from "react-native";
 
@@ -9,36 +9,115 @@ import { AccountList, AccountListSkeleton } from "@/components/accounts/account-
 import { EmptyAccounts } from "@/components/accounts/empty-accounts";
 import { NetBalanceCard, NetBalanceCardSkeleton } from "@/components/accounts/net-balance-card";
 import { Screen, ScreenSection } from "@/components/app/screen";
+import { BillList, BillListSkeleton } from "@/components/bills/bill-list";
+import { BillPaymentError } from "@/components/bills/bill-payment-error";
+import { BillsSummaryCard, BillsSummaryCardSkeleton } from "@/components/bills/bills-summary-card";
+import { EmptyBills } from "@/components/bills/empty-bills";
+import { Card } from "@/components/ui/card";
 import { useUser } from "@/contexts/user-context";
+import { useAppMode } from "@/hooks/use-app-mode";
+import { useBillPayment } from "@/hooks/use-bill-payment";
 import { accountBalancesQueryOptions, accountsQueryOptions, refetchAccountQueries } from "@/lib/query/accounts";
+import { billsMonthQueryOptions, refetchBillQueries } from "@/lib/query/bills";
+import { billStatus, isClosedStatus, sortBillItems, summariseBills } from "@/lib/utils/bills";
+import { monthKey, monthName, startOfToday } from "@/lib/utils/month";
 import { getFirstName, getGreeting } from "@/lib/utils/user";
 
 export { RouteErrorBoundary as ErrorBoundary } from "@/components/app/route-error-boundary";
 
 const DASHBOARD_ACCOUNT_LIMIT = 5;
 
+const DASHBOARD_BILL_LIMIT = 5;
+
 export default function DashboardScreen() {
   const { user } = useUser();
   const queryClient = useQueryClient();
+  const { isFeatureEnabled } = useAppMode();
   const firstName = getFirstName(user);
+  // Bills mode switches accounts off, so the dashboard leads with this month's bills instead.
+  const showAccounts = isFeatureEnabled("accounts");
 
   return (
     <Screen
       title={firstName ? `${getGreeting()}, ${firstName}` : getGreeting()}
-      subtitle="Here's where your money stands."
-      onRefresh={() => refetchAccountQueries(queryClient)}
+      subtitle={showAccounts ? "Here's where your money stands." : "Here's what is still to pay this month."}
+      onRefresh={() => (showAccounts ? refetchAccountQueries(queryClient) : refetchBillQueries(queryClient))}
     >
-      <Suspense
-        fallback={
-          <>
-            <NetBalanceCardSkeleton />
-            <AccountListSkeleton />
-          </>
+      {showAccounts ? (
+        <Suspense
+          fallback={
+            <>
+              <NetBalanceCardSkeleton />
+              <AccountListSkeleton />
+            </>
+          }
+        >
+          <DashboardContent />
+        </Suspense>
+      ) : (
+        <Suspense
+          fallback={
+            <>
+              <BillsSummaryCardSkeleton />
+              <BillListSkeleton rows={3} />
+            </>
+          }
+        >
+          <BillsDashboardContent />
+        </Suspense>
+      )}
+    </Screen>
+  );
+}
+
+/** Bills mode: the month's Left to pay figure and the next bills still open, soonest first. */
+function BillsDashboardContent() {
+  const router = useRouter();
+  const month = monthKey();
+  const { data } = useSuspenseQuery(billsMonthQueryOptions(month));
+  const { pendingId, error, clearError, pay, undo } = useBillPayment(month);
+
+  const today = startOfToday();
+  const items = sortBillItems(data.items, today);
+  const open = items.filter((item) => !isClosedStatus(billStatus(item, today)));
+
+  return (
+    <>
+      {items.length > 0 ? (
+        <BillsSummaryCard summary={summariseBills(data.items, today)} currency={data.currency} />
+      ) : null}
+
+      {error ? <BillPaymentError message={error} onDismiss={clearError} /> : null}
+
+      <ScreenSection
+        title={`Still to pay in ${monthName(month)}`}
+        action={
+          items.length > 0 ? (
+            <Link href="/bills">
+              <Text className="text-sm font-medium text-primary">See all</Text>
+            </Link>
+          ) : null
         }
       >
-        <DashboardContent />
-      </Suspense>
-    </Screen>
+        {items.length === 0 ? (
+          <EmptyBills month={month} onAdd={() => router.push("/bills/new")} />
+        ) : open.length === 0 ? (
+          <Card className="items-center p-6">
+            <Text className="text-base font-semibold text-foreground">{`Every bill in ${monthName(month)} is paid`}</Text>
+          </Card>
+        ) : (
+          <BillList
+            items={open.slice(0, DASHBOARD_BILL_LIMIT)}
+            currency={data.currency}
+            today={today}
+            pendingId={pendingId}
+            onOpen={(item) => router.push({ pathname: "/bills/[id]", params: { id: item.bill.id } })}
+            onPay={pay}
+            onUndo={undo}
+          />
+        )}
+      </ScreenSection>
+    </>
   );
 }
 

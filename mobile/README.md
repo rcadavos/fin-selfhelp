@@ -34,11 +34,11 @@ src/
     sign-in.tsx         Password (+ emailed two-step code) • Google • emailed sign-in link
     security.tsx        Turn two-step verification on or off
     auth/callback.tsx   Where Google and sign-in links return (deep link)
-    (tabs)/             Dashboard • Bills • Accounts • More
+    (tabs)/             Dashboard • Bills • Accounts • More (opens a bottom panel, not a screen)
     bills/              Add a bill • edit or delete one
   components/
     ui/                 Primitives: Button, Input, Card, Skeleton
-    app/                App shell: Screen, ThemeRoot, ConfirmDialog, RouteErrorBoundary
+    app/                App shell: Screen, ThemeRoot, ConfirmDialog, RouteErrorBoundary, MoreMenuSheet
     accounts/ bills/    Feature components
   contexts/             UserProvider / useUser
   lib/
@@ -70,6 +70,17 @@ or undoing it, moves money in the linked account, so it goes through
 `unmarkBillPaidAs` from the web's `src/lib/bills/payments.ts`, the same code as the web's
 Mark paid, as the Bearer-token user (`getBearerSession()`). Which months a bill falls due
 in comes from `@shared/billing-period`, so the app and the web list the same bills.
+
+**Bills mode.** The More tab does not switch screens: its `tabPress` listener opens
+`MoreMenuSheet`, a panel with the Bills mode switch on top, the web pages the app has no
+screen for (`src/lib/constants/more-menu.ts`, opened in the browser), then the account.
+The switch reads and writes `profiles.user_preferences.appMode` directly
+(`src/lib/api/app-mode.ts`), changing only that key, so it is the same setting as the
+web's. Modes, features and the confirmation wording come from `@shared/app-mode`. The
+tabs layout loads the mode before the tab bar draws. In bills mode it hides the Accounts
+tab, the Accounts screen redirects home, and the dashboard shows the month's bills
+instead of accounts. Auto-debit pausing needs nothing here: the web's cron and pay
+routes read the same preference.
 
 ### Sign-in
 

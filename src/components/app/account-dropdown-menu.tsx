@@ -15,6 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { NotificationsMenuItem } from "@/components/notifications";
+import { TextSizeMenuSection } from "@/components/text-size-menu";
 import { signOut } from "@/actions/auth";
 import { createClient } from "@/lib/supabase/client";
 import { unsubscribeThisDevice } from "@/lib/push-client";
@@ -56,6 +58,11 @@ type AccountDropdownMenuProps = {
   align?: "start" | "center" | "end";
   /** Prefer opening above trigger (sidebar footer) */
   side?: "top" | "bottom";
+  /**
+   * Adds Notifications and Text size to the menu. The phone header turns this on
+   * because it has no room for their own buttons; the desktop toolbar keeps them.
+   */
+  withHeaderTools?: boolean;
 };
 
 export function AccountDropdownMenu({
@@ -63,6 +70,7 @@ export function AccountDropdownMenu({
   trigger,
   align = "end",
   side = "bottom",
+  withHeaderTools = false,
 }: AccountDropdownMenuProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -124,7 +132,17 @@ export function AccountDropdownMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{triggerNode}</DropdownMenuTrigger>
-      <DropdownMenuContent side={side} align={align} className="w-72 overflow-hidden p-0 md:w-60">
+      <DropdownMenuContent
+        side={side}
+        align={align}
+        collisionPadding={8}
+        className={cn(
+          "w-72 overflow-hidden p-0 md:w-60",
+          // The extra items make it tall: scroll it on a short phone instead of cutting it off.
+          withHeaderTools &&
+            "max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto"
+        )}
+      >
         <DropdownMenuLabel className="bg-primary px-3 py-3 font-normal text-primary-foreground">
           <div className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 shrink-0 overflow-hidden rounded-full bg-white/20 text-primary-foreground ring-1 ring-white/35">
@@ -155,6 +173,12 @@ export function AccountDropdownMenu({
           </div>
         </DropdownMenuLabel>
         <div className="p-1">
+          {withHeaderTools ? (
+            <>
+              <NotificationsMenuItem />
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem asChild className="min-h-9 px-2.5 text-sm [&_svg]:size-4">
             <Link href="/account/profile" className="flex cursor-pointer items-center gap-2.5">
               <UserIcon className="h-4 w-4 shrink-0" aria-hidden />
@@ -206,6 +230,12 @@ export function AccountDropdownMenu({
               </Link>
             </DropdownMenuItem>
           )}
+          {withHeaderTools ? (
+            <>
+              <DropdownMenuSeparator />
+              <TextSizeMenuSection />
+            </>
+          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={(e: Event) => {
