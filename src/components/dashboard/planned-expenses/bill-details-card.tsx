@@ -1,8 +1,20 @@
 import Link from "next/link";
-import { Pencil } from "lucide-react";
+import {
+  Bell,
+  CalendarClock,
+  CalendarPlus,
+  CalendarX2,
+  Car,
+  Pencil,
+  Receipt,
+  Repeat,
+  Tag,
+  Wallet,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Amount } from "@/components/passbook/amount";
-import { LedgerRow } from "@/components/passbook/dot-leader";
 import { reminderLabelFor } from "@/components/dashboard/planned-expenses/expense-row";
 import { billDueLabel } from "@/lib/planned-expenses/bill-history";
 import { BILLING_PERIOD_LABELS } from "@/lib/constants/bills";
@@ -18,7 +30,7 @@ function longDate(ymd: string): string {
   return d.toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "numeric" });
 }
 
-/** The bill's own settings as a ledger, with its notes underneath. */
+/** The bill's own settings as a list, each with its icon, and its notes underneath. */
 export function BillDetailsCard({
   bill,
   categoryLabel,
@@ -44,16 +56,17 @@ export function BillDetailsCard({
   onEdit: () => void;
   className?: string;
 }) {
-  const rows: { label: string; value: React.ReactNode }[] = [
-    { label: "Amount", value: <Amount value={bill.amount} currency={currency} /> },
-    { label: "Category", value: categoryLabel },
-    { label: "Repeats", value: BILLING_PERIOD_LABELS[bill.billing_period] },
-    { label: "Due", value: billDueLabel(bill) },
-    { label: "Ends", value: bill.end_date ? longDate(bill.end_date) : null },
+  const rows: { label: string; icon: LucideIcon; value: React.ReactNode }[] = [
+    { label: "Amount", icon: Receipt, value: <Amount value={bill.amount} currency={currency} /> },
+    { label: "Category", icon: Tag, value: categoryLabel },
+    { label: "Repeats", icon: Repeat, value: BILLING_PERIOD_LABELS[bill.billing_period] },
+    { label: "Due", icon: CalendarClock, value: billDueLabel(bill) },
+    { label: "Ends", icon: CalendarX2, value: bill.end_date ? longDate(bill.end_date) : null },
     ...(showAccount
       ? [
           {
             label: "Paid from",
+            icon: Wallet,
             value: account ? (
               <Link
                 href={`/dashboard/accounts/${account.id}`}
@@ -70,6 +83,7 @@ export function BillDetailsCard({
       : []),
     {
       label: "Vehicle",
+      icon: Car,
       value: vehicle ? (
         <span className="inline-flex max-w-full items-center gap-1.5">
           <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: vehicleColor ?? undefined }} />
@@ -87,13 +101,15 @@ export function BillDetailsCard({
     },
     {
       label: "Reminders",
+      icon: Bell,
       value: reminderLabelFor(bill.reminder_days_before) ?? (
         <span className="font-normal text-muted-foreground">Off</span>
       ),
     },
-    { label: "Auto-debit", value: bill.is_auto_debit ? (autoDebitRuns ? "On" : "Paused") : null },
+    { label: "Auto-debit", icon: Zap, value: bill.is_auto_debit ? (autoDebitRuns ? "On" : "Paused") : null },
     {
       label: "Added",
+      icon: CalendarPlus,
       value: new Date(bill.created_at).toLocaleDateString("en-PH", { year: "numeric", month: "long" }),
     },
   ].filter((row) => row.value != null && row.value !== "");
@@ -103,30 +119,35 @@ export function BillDetailsCard({
   return (
     <section
       aria-labelledby="bill-details-heading"
-      className={cn("surface border border-border bg-card px-4 pb-4 pt-3 shadow-[var(--shadow)]", className)}
+      className={cn("surface border border-border bg-card p-4 shadow-[var(--shadow)] sm:p-5", className)}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
         <h2 id="bill-details-heading" className="text-[13.5px] font-semibold">
           Details
         </h2>
-        <Button variant="ghost" size="sm" onClick={onEdit} className="-mr-2 gap-1.5 text-primary hover:text-primary">
+        <Button variant="ghost" size="sm" onClick={onEdit} className="-my-1 -mr-2 gap-1.5 text-primary hover:text-primary">
           <Pencil className="size-3.5" aria-hidden />
           Edit
         </Button>
       </div>
 
-      <ul className="mt-1.5 space-y-1.5 text-[13px]">
-        {rows.map((row) => (
-          <li key={row.label}>
-            <LedgerRow label={<span className="text-muted-foreground">{row.label}</span>}>
-              <span className="min-w-0 truncate text-right font-medium">{row.value}</span>
-            </LedgerRow>
+      <ul className="divide-y divide-border/60">
+        {rows.map(({ label, icon: Icon, value }) => (
+          <li key={label} className="flex items-center gap-3 py-3 last:pb-0">
+            <span
+              aria-hidden
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+            >
+              <Icon className="size-4" />
+            </span>
+            <span className="shrink-0 text-[13px] text-muted-foreground">{label}</span>
+            <span className="ml-auto min-w-0 truncate pl-2 text-right text-[13.5px] font-medium">{value}</span>
           </li>
         ))}
       </ul>
 
       {bill.is_auto_debit && (
-        <p className="mt-3 border-t border-border pt-3 text-[12px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 border-t border-border pt-4 text-[12px] leading-relaxed text-muted-foreground">
           {autoDebitRuns
             ? "Paid automatically from its account on each due date."
             : "Auto-debit is still on for this bill, but it is paused in Bills & reminders mode, so mark it paid yourself. Turn Full cashflow back on in Settings to resume it."}
@@ -134,9 +155,9 @@ export function BillDetailsCard({
       )}
 
       {notes && (
-        <div className="mt-3 border-t border-border pt-3">
+        <div className="mt-4 border-t border-border pt-4">
           <p className="text-[11.5px] font-medium text-muted-foreground">Notes</p>
-          <p className="mt-1 whitespace-pre-line break-words text-[13px] leading-relaxed">{notes}</p>
+          <p className="mt-1.5 whitespace-pre-line break-words text-[13px] leading-relaxed">{notes}</p>
         </div>
       )}
     </section>

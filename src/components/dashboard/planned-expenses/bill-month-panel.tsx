@@ -20,6 +20,7 @@ import {
   BILL_PANEL_METER_FILL,
   BILL_PANEL_STATUS_TONE,
   PLANNED_EXPENSE_STATUS_LABEL,
+  UNSTAMPED_STATUSES,
 } from "@/lib/constants/planned-expenses";
 import { cn, formatCurrency } from "@/lib/utils";
 import type { BillPaymentHistoryRow } from "@/actions/bills";
@@ -139,14 +140,16 @@ export function BillMonthPanel({
       <div className="relative z-10">
         <div className="flex items-start justify-between gap-3">
           <p className="font-mono text-[10px] uppercase tracking-[0.11em] text-panel-muted">{monthLabel}</p>
-          <span
-            className={cn(
-              "inline-flex shrink-0 items-center rounded-full border border-current px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.09em]",
-              BILL_PANEL_STATUS_TONE[status],
-            )}
-          >
-            {PLANNED_EXPENSE_STATUS_LABEL[status]}
-          </span>
+          {!UNSTAMPED_STATUSES.has(status) && (
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center rounded-full border border-current px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.09em]",
+                BILL_PANEL_STATUS_TONE[status],
+              )}
+            >
+              {PLANNED_EXPENSE_STATUS_LABEL[status]}
+            </span>
+          )}
         </div>
 
         <div className="fit-figure mt-2">

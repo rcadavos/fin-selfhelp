@@ -340,7 +340,7 @@ export function MyExpensesBoard() {
   }
 
   return (
-    <div className="container mx-auto max-w-4xl space-y-5 px-4 py-6">
+    <div className="container mx-auto max-w-4xl space-y-5 px-4 py-6 xl:max-w-6xl">
       <ContentHeader
         className="mb-0"
         title="Expenses"
@@ -409,22 +409,28 @@ export function MyExpensesBoard() {
       {expenseDataQuery.isPending ? (
         <DashboardSkeleton variant="form" />
       ) : (
-        <>
-          <SpendingPacePanel
-            pace={pace}
-            series={cumulativeSpend}
-            monthYm={selectedMonth}
-            currency={currency}
-            isCurrentMonth={isCurrentMonth}
-          />
+        // One column up to laptop width: the panel, Where it went, then the list. From xl,
+        // Where it went becomes a rail on the right, beside the panel and the list. The
+        // second row is 1fr so a tall rail stretches the list's row, never the panel's.
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[auto_1fr] xl:items-start">
+          <div className="min-w-0">
+            <SpendingPacePanel
+              pace={pace}
+              series={cumulativeSpend}
+              monthYm={selectedMonth}
+              currency={currency}
+              isCurrentMonth={isCurrentMonth}
+            />
+          </div>
 
           {monthEntries.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">
+            <p className="py-10 text-center text-sm text-muted-foreground xl:col-start-1 xl:row-start-2">
               No expenses this month. Add one to get started.
             </p>
           ) : (
             <>
               <CategoryBreakdown
+                className="xl:col-start-2 xl:row-span-2 xl:row-start-1"
                 totals={categoryTotals}
                 colorFor={(id) => getCategoryColor(id, categories)}
                 monthTotal={pace.spent}
@@ -434,52 +440,54 @@ export function MyExpensesBoard() {
                 onSelect={setActiveCategoryId}
               />
 
-              <div className="space-y-2">
-                <ExpenseFilters
-                  search={search}
-                  onSearchChange={setSearch}
-                  searchPlaceholder={`Search ${paidMonthName(selectedMonth)}…`}
-                  accountOptions={accountOptions}
-                  accountValue={activeAccountFilter}
-                  onAccountChange={setAccountFilter}
-                  showLargeFilter={largeCount > 0 && largeCount < monthEntries.length}
-                  largeOnly={largeOnly}
-                  onLargeOnlyChange={setLargeOnly}
-                />
-                {isFiltered && (
-                  <p className="text-xs text-muted-foreground">
-                    {filteredEntries.length} of {monthEntries.length} shown <span aria-hidden>•</span>{" "}
-                    {formatCurrency(
-                      roundToCents(filteredEntries.reduce((sum, e) => sum + e.amount, 0)),
-                      currency
-                    )}
-                  </p>
+              <div className="min-w-0 space-y-5 xl:col-start-1 xl:row-start-2">
+                <div className="space-y-2">
+                  <ExpenseFilters
+                    search={search}
+                    onSearchChange={setSearch}
+                    searchPlaceholder={`Search ${paidMonthName(selectedMonth)}…`}
+                    accountOptions={accountOptions}
+                    accountValue={activeAccountFilter}
+                    onAccountChange={setAccountFilter}
+                    showLargeFilter={largeCount > 0 && largeCount < monthEntries.length}
+                    largeOnly={largeOnly}
+                    onLargeOnlyChange={setLargeOnly}
+                  />
+                  {isFiltered && (
+                    <p className="text-xs text-muted-foreground">
+                      {filteredEntries.length} of {monthEntries.length} shown <span aria-hidden>•</span>{" "}
+                      {formatCurrency(
+                        roundToCents(filteredEntries.reduce((sum, e) => sum + e.amount, 0)),
+                        currency
+                      )}
+                    </p>
+                  )}
+                </div>
+
+                {dayGroups.length === 0 ? (
+                  <p className="py-10 text-center text-sm text-muted-foreground">Nothing matches that.</p>
+                ) : (
+                  <ExpenseLedger
+                    groups={visibleDayGroups}
+                    hidden={hiddenDays}
+                    onShowEarlier={() => setShowAllDays(true)}
+                    busyAverage={busyAverage}
+                    currency={currency}
+                    largeThreshold={pace.largeThreshold}
+                    nameFor={(entry) => getEntryName(entry, categories)}
+                    categoryLabelFor={(id) => getCategoryLabel(id, categories)}
+                    colorFor={(id) => getCategoryColor(id, categories)}
+                    accountMap={accountMap}
+                    vehicleMap={vehicleMap}
+                    vehicleColorMap={vehicleColorMap}
+                    onEdit={setEditingEntry}
+                    onDelete={setDeletingId}
+                  />
                 )}
               </div>
-
-              {dayGroups.length === 0 ? (
-                <p className="py-10 text-center text-sm text-muted-foreground">Nothing matches that.</p>
-              ) : (
-                <ExpenseLedger
-                  groups={visibleDayGroups}
-                  hidden={hiddenDays}
-                  onShowEarlier={() => setShowAllDays(true)}
-                  busyAverage={busyAverage}
-                  currency={currency}
-                  largeThreshold={pace.largeThreshold}
-                  nameFor={(entry) => getEntryName(entry, categories)}
-                  categoryLabelFor={(id) => getCategoryLabel(id, categories)}
-                  colorFor={(id) => getCategoryColor(id, categories)}
-                  accountMap={accountMap}
-                  vehicleMap={vehicleMap}
-                  vehicleColorMap={vehicleColorMap}
-                  onEdit={setEditingEntry}
-                  onDelete={setDeletingId}
-                />
-              )}
             </>
           )}
-        </>
+        </div>
       )}
 
       <AddEntryPanel open={addOpen} onClose={() => setAddOpen(false)} />

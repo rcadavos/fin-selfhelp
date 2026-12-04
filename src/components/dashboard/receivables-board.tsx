@@ -287,11 +287,11 @@ function ReceivableDialog({
             {/* Dates */}
             <div className="grid gap-1.5">
               <Label>Date lent <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <DatePicker value={form.borrowedDate} onChange={(ymd) => set("borrowedDate", ymd)} placeholder="Not set" />
+              <DatePicker value={form.borrowedDate} onChange={(ymd) => set("borrowedDate", ymd)} placeholder="Not set" clearable />
             </div>
             <div className="grid gap-1.5">
               <Label>Due date <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <DatePicker value={form.dueDate} onChange={(ymd) => set("dueDate", ymd)} placeholder="Not set" />
+              <DatePicker value={form.dueDate} onChange={(ymd) => set("dueDate", ymd)} placeholder="Not set" clearable />
             </div>
 
             {/* Notes */}

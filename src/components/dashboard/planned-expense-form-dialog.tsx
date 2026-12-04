@@ -427,6 +427,7 @@ export function PlannedExpenseFormDialog({
               value={form.endDate}
               onChange={(ymd) => set("endDate", ymd)}
               placeholder="No end date"
+              clearable
             />
           </div>
 

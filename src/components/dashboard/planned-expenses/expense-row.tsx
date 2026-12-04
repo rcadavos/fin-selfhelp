@@ -25,6 +25,7 @@ import {
   LEDGER_GRID_COLS,
   PLANNED_EXPENSE_STAMP_VARIANT,
   PLANNED_EXPENSE_STATUS_LABEL,
+  UNSTAMPED_STATUSES,
 } from "@/lib/constants/planned-expenses";
 
 /**
@@ -142,11 +143,13 @@ export function ExpenseRow({
 
   // One stamp naming the status only. Its timing ("9 days", "3 days ago") sits under
   // the amount instead. It goes beside the name when stacked and in the Status column
-  // when wide.
-  const statusStamp: { variant: StampVariant; label: string } = {
-    variant: PLANNED_EXPENSE_STAMP_VARIANT[status],
-    label: status === "failed" ? "Auto-debit failed" : PLANNED_EXPENSE_STATUS_LABEL[status],
-  };
+  // when wide. A bill that is not due yet gets none.
+  const statusStamp: { variant: StampVariant; label: string } | null = UNSTAMPED_STATUSES.has(status)
+    ? null
+    : {
+        variant: PLANNED_EXPENSE_STAMP_VARIANT[status],
+        label: status === "failed" ? "Auto-debit failed" : PLANNED_EXPENSE_STATUS_LABEL[status],
+      };
 
   return (
     <div
@@ -219,7 +222,9 @@ export function ExpenseRow({
           </span>
           {/* Status stamps sit beside the name in the stacked layout and move to
               their own column in the wide one. */}
-          <Stamp variant={statusStamp.variant} className="@2xl:hidden">{statusStamp.label}</Stamp>
+          {statusStamp && (
+            <Stamp variant={statusStamp.variant} className="@2xl:hidden">{statusStamp.label}</Stamp>
+          )}
           {bill.is_auto_debit && autoDebitEnabled && status !== "failed" && (
             <Stamp variant="muted">
               <Zap className="size-2.5 text-primary" aria-hidden />
@@ -308,7 +313,7 @@ export function ExpenseRow({
 
       {/* Wide layout only: Status column. */}
       <div className="hidden min-w-0 @2xl:block">
-        <Stamp variant={statusStamp.variant}>{statusStamp.label}</Stamp>
+        {statusStamp && <Stamp variant={statusStamp.variant}>{statusStamp.label}</Stamp>}
       </div>
 
       {/* Wide layout only: the account (or, in bills mode, the reminder) column. */}

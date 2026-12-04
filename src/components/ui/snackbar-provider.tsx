@@ -1,22 +1,29 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useState } from "react";
+import Link from "next/link";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type SnackbarVariant = "error" | "success" | "info";
 
+/** A link beside the message, such as "View account". Following it dismisses the snackbar. */
+export type SnackbarAction = { label: string; href: string };
+
+type SnackbarOptions = { action?: SnackbarAction };
+
 type SnackbarMessage = {
   id: number;
   message: string;
   variant: SnackbarVariant;
+  action?: SnackbarAction;
 };
 
 type SnackbarContextValue = {
-  showError: (message: string) => void;
-  showSuccess: (message: string) => void;
-  showInfo: (message: string) => void;
+  showError: (message: string, options?: SnackbarOptions) => void;
+  showSuccess: (message: string, options?: SnackbarOptions) => void;
+  showInfo: (message: string, options?: SnackbarOptions) => void;
 };
 
 const SnackbarContext = createContext<SnackbarContextValue | null>(null);
@@ -33,9 +40,9 @@ export function useSnackbar() {
 export function SnackbarProvider({ children }: { children: React.ReactNode }) {
   const [messages, setMessages] = useState<SnackbarMessage[]>([]);
 
-  const add = useCallback((message: string, variant: SnackbarVariant) => {
+  const add = useCallback((message: string, variant: SnackbarVariant, options?: SnackbarOptions) => {
     const id = ++nextId;
-    setMessages((prev) => [...prev, { id, message, variant }]);
+    setMessages((prev) => [...prev, { id, message, variant, action: options?.action }]);
     setTimeout(() => {
       setMessages((prev) => prev.filter((m) => m.id !== id));
     }, AUTO_DISMISS_MS);
@@ -45,9 +52,9 @@ export function SnackbarProvider({ children }: { children: React.ReactNode }) {
     setMessages((prev) => prev.filter((m) => m.id !== id));
   }, []);
 
-  const showError = useCallback((message: string) => add(message, "error"), [add]);
-  const showSuccess = useCallback((message: string) => add(message, "success"), [add]);
-  const showInfo = useCallback((message: string) => add(message, "info"), [add]);
+  const showError = useCallback((message: string, options?: SnackbarOptions) => add(message, "error", options), [add]);
+  const showSuccess = useCallback((message: string, options?: SnackbarOptions) => add(message, "success", options), [add]);
+  const showInfo = useCallback((message: string, options?: SnackbarOptions) => add(message, "info", options), [add]);
 
   return (
     <SnackbarContext.Provider value={{ showError, showSuccess, showInfo }}>
@@ -70,6 +77,15 @@ export function SnackbarProvider({ children }: { children: React.ReactNode }) {
             )}
           >
             <p className="text-sm font-medium flex-1">{item.message}</p>
+            {item.action && (
+              <Link
+                href={item.action.href}
+                onClick={() => remove(item.id)}
+                className="tap-target shrink-0 rounded-lg px-2 py-1 text-sm font-semibold underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                {item.action.label}
+              </Link>
+            )}
             <Button
               type="button"
               variant="ghost"

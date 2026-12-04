@@ -78,6 +78,7 @@ export function CategoryBreakdown({
   currency,
   activeId,
   onSelect,
+  className,
 }: {
   totals: CategoryTotal[];
   colorFor: (categoryId: string) => string;
@@ -87,13 +88,14 @@ export function CategoryBreakdown({
   /** Null means "All". */
   activeId: string | null;
   onSelect: (categoryId: string | null) => void;
+  className?: string;
 }) {
   if (totals.length === 0) return null;
 
   return (
     <section
       aria-labelledby="expenses-where-it-went"
-      className="surface flex flex-col gap-4 border border-border bg-card p-4 sm:p-5"
+      className={cn("surface flex min-w-0 flex-col gap-4 border border-border bg-card p-4 sm:p-5", className)}
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id="expenses-where-it-went" className="text-base font-semibold tracking-tight">
@@ -127,7 +129,8 @@ export function CategoryBreakdown({
       <div
         role="group"
         aria-label="Show expenses by category"
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3"
+        // From xl the card is a narrow rail beside the list, so the buttons stack.
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3 xl:grid-cols-1"
       >
         <CategoryButton
           active={activeId === null}

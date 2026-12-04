@@ -70,6 +70,12 @@ export const PLANNED_EXPENSE_STATUS_LABEL: Record<PlannedExpenseStatus, string> 
   carried: "Skipped",
 };
 
+/**
+ * Statuses that wear no stamp. A bill that is simply not due yet needs no label:
+ * its due date and day count already say when.
+ */
+export const UNSTAMPED_STATUSES: ReadonlySet<PlannedExpenseStatus> = new Set(["scheduled"]);
+
 /** Which stamp colour each status wears. A failed auto-debit reads as overdue: it still needs paying. */
 export const PLANNED_EXPENSE_STAMP_VARIANT: Record<PlannedExpenseStatus, StampVariant> = {
   paid: "paid",

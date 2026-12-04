@@ -3,6 +3,7 @@ import { Stamp } from "@/components/passbook/stamp";
 import {
   PLANNED_EXPENSE_STAMP_VARIANT,
   PLANNED_EXPENSE_STATUS_LABEL,
+  UNSTAMPED_STATUSES,
 } from "@/lib/constants/planned-expenses";
 import type { PlannedExpenseRow } from "@/lib/planned-expenses/grouping";
 
@@ -30,9 +31,11 @@ export function DayBillsList({
           <li key={row.bill.id} className="flex items-start justify-between gap-2 px-3 py-2">
             <span className="min-w-0">
               <span className="block truncate text-[13px] font-medium">{row.bill.note ?? "Bill"}</span>
-              <Stamp variant={PLANNED_EXPENSE_STAMP_VARIANT[row.status]} className="mt-1">
-                {PLANNED_EXPENSE_STATUS_LABEL[row.status]}
-              </Stamp>
+              {!UNSTAMPED_STATUSES.has(row.status) && (
+                <Stamp variant={PLANNED_EXPENSE_STAMP_VARIANT[row.status]} className="mt-1">
+                  {PLANNED_EXPENSE_STATUS_LABEL[row.status]}
+                </Stamp>
+              )}
             </span>
             <Amount
               value={row.outstanding > 0 ? row.outstanding : row.amountDue}

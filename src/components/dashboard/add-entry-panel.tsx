@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useSnackbar } from "@/components/ui/snackbar-provider";
 import type { AccountTransactionRow } from "@/actions/account-transactions";
@@ -83,6 +83,7 @@ export function AddEntryPanel({
   initialVehicleId?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const queryClient = useQueryClient();
 
   const { data: categories = [] } = useQuery(categoriesQueryOptions());
@@ -91,7 +92,7 @@ export function AddEntryPanel({
   const { data: balances = {} } = useQuery(accountBalancesQueryOptions());
 
   const [tab, setTab] = useState<EntryTab>(initialTab);
-  const { showError } = useSnackbar();
+  const { showError, showSuccess } = useSnackbar();
   const amountRef = useRef<HTMLInputElement>(null);
 
   // ── Shared account (carried across all tabs) ─────────────────────────────
@@ -260,10 +261,13 @@ export function AddEntryPanel({
       }));
     }
 
-    // Close + redirect immediately (optimistic)
+    // Close immediately (optimistic). An expense leaves you on the page you were on, and
+    // its success message links to the account instead; the other entries go to the account.
     onClose();
-    if (sharedAccountId) {
-      router.push(`/dashboard/accounts/${sharedAccountId}`);
+    const accountHref = `/dashboard/accounts/${sharedAccountId}`;
+    const accountName = selectedAccount?.account_alias;
+    if (sharedAccountId && tab !== "expense") {
+      router.push(accountHref);
     }
 
     // ── Async server call ─────────────────────────────────────────────────
@@ -288,6 +292,11 @@ export function AddEntryPanel({
             invalidateVehicleQueriesIfTransportAffected(queryClient, expCategoryId);
           }
           invalidateAccountTransactions(queryClient, sharedAccountId);
+          showSuccess(
+            accountName ? `Expense added to ${accountName}.` : "Expense added.",
+            // No link when you are already looking at that account.
+            pathname === accountHref ? undefined : { action: { label: "View account", href: accountHref } },
+          );
         }
       } else if (tab === "income") {
         const res = await createAccountIncome({ accountId: sharedAccountId, amount: parseFloat(incAmount), description: incDescription.trim() || undefined, occurredAt: incDate });

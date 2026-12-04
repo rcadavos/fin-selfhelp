@@ -26,6 +26,9 @@ export const BILL_STATUS_PILL: Record<BillStatus, { container: string; label: st
   carried: { container: "bg-muted", label: "text-muted-foreground" },
 };
 
+/** Statuses that get no pill: a bill that is not due yet needs no label. The web's `UNSTAMPED_STATUSES`. */
+export const BILL_UNPILLED_STATUSES: readonly BillStatus[] = ["scheduled"];
+
 /** Statuses with nothing left to do this month. */
 export const BILL_CLOSED_STATUSES: readonly BillStatus[] = ["paid", "carried"];
 

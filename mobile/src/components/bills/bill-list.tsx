@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useThemeColors } from "@/hooks/use-theme";
 import type { BillMonthItem } from "@/lib/api/bills";
-import { BILL_STATUS_LABELS, BILL_STATUS_PILL, type BillStatus } from "@/lib/constants/bills";
+import { BILL_STATUS_LABELS, BILL_STATUS_PILL, BILL_UNPILLED_STATUSES, type BillStatus } from "@/lib/constants/bills";
 import { billStatus, daysUntilDue } from "@/lib/utils/bills";
 import { cn } from "@/lib/utils/cn";
 import { monthName, shortDate } from "@/lib/utils/month";
@@ -87,9 +87,11 @@ function BillListItem({
           <Text className="text-base font-semibold text-foreground" style={TABULAR}>
             {formatCurrency(amount, currency)}
           </Text>
-          <View className={cn("rounded-full px-2 py-0.5", pill.container)}>
-            <Text className={cn("text-[11px] font-semibold", pill.label)}>{BILL_STATUS_LABELS[status]}</Text>
-          </View>
+          {BILL_UNPILLED_STATUSES.includes(status) ? null : (
+            <View className={cn("rounded-full px-2 py-0.5", pill.container)}>
+              <Text className={cn("text-[11px] font-semibold", pill.label)}>{BILL_STATUS_LABELS[status]}</Text>
+            </View>
+          )}
         </View>
       </Pressable>
 

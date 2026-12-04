@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -65,8 +65,12 @@ export function AccountSelect({
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  /** The option the arrow keys are on, as an index into `optionIds`. */
+  const [activeIndex, setActiveIndex] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
+  const listId = useId();
 
   const sorted = useMemo(() => sortAccounts(accounts), [accounts]);
   const filtered = useMemo(() => {
@@ -79,7 +83,44 @@ export function AccountSelect({
     );
   }, [sorted, query]);
 
+  /** Every option in list order: "" for "None", then the matching accounts. */
+  const optionIds = useMemo(
+    () => [...(allowClear ? [""] : []), ...filtered.map((a) => a.id)],
+    [allowClear, filtered],
+  );
+  /** -1 when the search left nothing to land on. */
+  const active = activeIndex < optionIds.length ? activeIndex : -1;
+  const optionDomId = (index: number) => `${listId}-option-${index}`;
+
   const selected = accounts.find((a) => a.id === value) ?? null;
+
+  /** Scrolls the list, and only the list, so the option at `index` is in view. */
+  function revealOption(index: number) {
+    const list = listRef.current;
+    const option = list?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    if (!list || !option) return;
+    if (option.offsetTop < list.scrollTop) {
+      list.scrollTop = option.offsetTop;
+    } else if (option.offsetTop + option.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = option.offsetTop + option.offsetHeight - list.clientHeight;
+    }
+  }
+
+  function moveActive(index: number) {
+    setActiveIndex(index);
+    revealOption(index);
+  }
+
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (next) {
+      // Start on the account already picked. The search is empty while closed, so
+      // `optionIds` is the whole list here.
+      setActiveIndex(Math.max(0, optionIds.indexOf(value)));
+    } else {
+      setQuery("");
+    }
+  }
 
   function handleSelect(nextId: string) {
     onChange(nextId);
@@ -87,21 +128,55 @@ export function AccountSelect({
     setQuery("");
   }
 
+  function handleSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    const last = optionIds.length - 1;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (last < 0) return;
+      if (e.key === "ArrowDown") moveActive(active < 0 ? 0 : Math.min(active + 1, last));
+      else moveActive(active < 0 ? last : Math.max(active - 1, 0));
+    } else if (e.key === "Enter") {
+      // Pick the highlighted account; never submit the form the select sits in.
+      e.preventDefault();
+      if (active >= 0) handleSelect(optionIds[active]);
+    }
+  }
+
+  /** What every option shares: its place for the arrow keys, and its highlight. */
+  const optionProps = (index: number, optionId: string) => ({
+    id: optionDomId(index),
+    "data-index": index,
+    type: "button" as const,
+    role: "option",
+    // Focus stays in the search; the arrow keys move the highlight.
+    tabIndex: -1,
+    "aria-selected": value === optionId,
+    onClick: () => handleSelect(optionId),
+    onMouseMove: () => {
+      if (index !== active) setActiveIndex(index);
+    },
+    className: cn(
+      "flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none",
+      index === active ? "bg-accent text-accent-foreground" : value === optionId && "bg-accent/60",
+    ),
+  });
+  const accountOffset = allowClear ? 1 : 0;
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={(v) => {
-        setOpen(v);
-        if (!v) setQuery("");
-        else queueMicrotask(() => searchInputRef.current?.focus());
-      }}
-    >
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           id={id}
           type="button"
           aria-haspopup="listbox"
           aria-expanded={open}
+          onKeyDown={(e) => {
+            // Enter and Space open it like a click; the arrow keys open it too.
+            if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+              e.preventDefault();
+              handleOpenChange(true);
+            }
+          }}
           className={cn(
             "flex h-auto min-h-10 w-full items-center justify-between rounded-xl border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
             triggerClassName,
@@ -121,30 +196,45 @@ export function AccountSelect({
       <PopoverContent
         align="start"
         className="w-[--radix-popover-trigger-width] min-w-[14rem] p-0"
+        onOpenAutoFocus={(e) => {
+          // Focus the search rather than the first option, and show the picked account.
+          e.preventDefault();
+          // preventScroll, as Radix does: the popover is not placed yet on this frame.
+          searchInputRef.current?.focus({ preventScroll: true });
+          revealOption(active);
+        }}
       >
         <div className="flex items-center border-b px-3">
           <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" aria-hidden />
           <Input
             ref={searchInputRef}
             id={inputId}
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={active >= 0 ? optionDomId(active) : undefined}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              // Land on the first matching account, past "None".
+              setActiveIndex(allowClear && e.target.value.trim() ? 1 : 0);
+              if (listRef.current) listRef.current.scrollTop = 0;
+            }}
+            onKeyDown={handleSearchKeyDown}
             placeholder="Search accounts…"
             className="h-9 border-0 px-0 shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
           />
         </div>
-        <div role="listbox" className="max-h-64 overflow-y-auto p-1">
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label="Accounts"
+          className="relative max-h-64 overflow-y-auto p-1"
+        >
           {allowClear && (
-            <button
-              type="button"
-              role="option"
-              aria-selected={value === ""}
-              onClick={() => handleSelect("")}
-              className={cn(
-                "flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground",
-                value === "" && "bg-accent/60",
-              )}
-            >
+            <button {...optionProps(0, "")}>
               <span className="text-muted-foreground">— None —</span>
               {value === "" && <Check className="h-4 w-4 opacity-70" aria-hidden />}
             </button>
@@ -154,18 +244,8 @@ export function AccountSelect({
               No accounts match “{query}”.
             </p>
           ) : (
-            filtered.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                role="option"
-                aria-selected={value === acc.id}
-                onClick={() => handleSelect(acc.id)}
-                className={cn(
-                  "flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground",
-                  value === acc.id && "bg-accent/60",
-                )}
-              >
+            filtered.map((acc, i) => (
+              <button key={acc.id} {...optionProps(i + accountOffset, acc.id)}>
                 <span className="flex min-w-0 items-center gap-2">
                   <AccountIcon account={acc} />
                   <span className="truncate">{acc.account_alias}</span>
