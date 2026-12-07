@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { cloneElement, isValidElement, useEffect, useRef, useState } from "react";
+import { cloneElement, isValidElement, Suspense, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -16,7 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { NotificationsMenuItem } from "@/components/notifications";
-import { TextSizeMenuSection } from "@/components/text-size-menu";
+import { CurrentPlanBadge } from "@/components/app/plan-badge";
 import { signOut } from "@/actions/auth";
 import { createClient } from "@/lib/supabase/client";
 import { unsubscribeThisDevice } from "@/lib/push-client";
@@ -59,11 +59,14 @@ type AccountDropdownMenuProps = {
   /** Prefer opening above trigger (sidebar footer) */
   side?: "top" | "bottom";
   /**
-   * Adds Notifications and Text size to the menu. The phone header turns this on
-   * because it has no room for their own buttons; the desktop toolbar keeps them.
+   * Adds Notifications, after Security. The phone header turns this on because it has
+   * no room for the bell; the desktop toolbar keeps it. Text size is in the More panel.
    */
   withHeaderTools?: boolean;
 };
+
+/** Every row in the menu, so they all come out the same height. */
+const ACCOUNT_MENU_ITEM_CLASS = "flex min-h-9 cursor-pointer items-center gap-2.5 px-2.5 text-sm [&_svg]:size-4";
 
 export function AccountDropdownMenu({
   user,
@@ -163,9 +166,14 @@ export function AccountDropdownMenu({
               )}
             </span>
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p className="truncate text-sm font-medium leading-tight text-primary-foreground">
-                {displayName}
-              </p>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <p className="min-w-0 truncate text-sm font-medium leading-tight text-primary-foreground">
+                  {displayName}
+                </p>
+                <Suspense fallback={null}>
+                  <CurrentPlanBadge tone="onPrimary" />
+                </Suspense>
+              </div>
               {showEmailSubline ? (
                 <p className="truncate text-xs leading-tight text-primary-foreground/80">{email}</p>
               ) : null}
@@ -173,32 +181,27 @@ export function AccountDropdownMenu({
           </div>
         </DropdownMenuLabel>
         <div className="p-1">
-          {withHeaderTools ? (
-            <>
-              <NotificationsMenuItem />
-              <DropdownMenuSeparator />
-            </>
-          ) : null}
-          <DropdownMenuItem asChild className="min-h-9 px-2.5 text-sm [&_svg]:size-4">
-            <Link href="/account/profile" className="flex cursor-pointer items-center gap-2.5">
+          <DropdownMenuItem asChild className={ACCOUNT_MENU_ITEM_CLASS}>
+            <Link href="/account/profile">
               <UserIcon className="h-4 w-4 shrink-0" aria-hidden />
               Profile
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem asChild className="min-h-9 px-2.5 text-sm [&_svg]:size-4">
-            <Link href="/account/security" className="flex cursor-pointer items-center gap-2.5">
+          <DropdownMenuItem asChild className={ACCOUNT_MENU_ITEM_CLASS}>
+            <Link href="/account/security">
               <Shield className="h-4 w-4 shrink-0" aria-hidden />
               Security
             </Link>
           </DropdownMenuItem>
-          <DropdownMenuItem asChild className="min-h-9 px-2.5 text-sm [&_svg]:size-4">
-            <Link href="/account/privacy" className="flex cursor-pointer items-center gap-2.5">
+          {withHeaderTools ? <NotificationsMenuItem className={ACCOUNT_MENU_ITEM_CLASS} /> : null}
+          <DropdownMenuItem asChild className={ACCOUNT_MENU_ITEM_CLASS}>
+            <Link href="/account/privacy">
               <Lock className="h-4 w-4 shrink-0" aria-hidden />
               Privacy
             </Link>
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="flex min-h-9 cursor-pointer items-center gap-2.5 px-2.5 text-sm [&_svg]:size-4"
+            className={ACCOUNT_MENU_ITEM_CLASS}
             onSelect={(e) => {
               e.preventDefault();
               router.push("/account/subscription");
@@ -207,35 +210,27 @@ export function AccountDropdownMenu({
             <CreditCard className="h-4 w-4 shrink-0" aria-hidden />
             Subscription
           </DropdownMenuItem>
-          <DropdownMenuItem asChild className="min-h-9 px-2.5 text-sm [&_svg]:size-4">
-            <Link href="/account/settings" className="flex cursor-pointer items-center gap-2.5">
+          <DropdownMenuItem asChild className={ACCOUNT_MENU_ITEM_CLASS}>
+            <Link href="/account/settings">
               <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden />
               Settings
             </Link>
           </DropdownMenuItem>
           {isAdmin && (
-            <DropdownMenuItem asChild className="min-h-9 px-2.5 text-sm [&_svg]:size-4">
-              <Link
-                href="/admin"
-                prefetch={false}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
-                  pathname?.startsWith("/admin")
-                    ? "bg-primary/15 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <Settings2 className="h-4 w-4 shrink-0" />
+            // Same row as the rest: it used to carry its own padding and came out taller.
+            <DropdownMenuItem
+              asChild
+              className={cn(
+                ACCOUNT_MENU_ITEM_CLASS,
+                pathname?.startsWith("/admin") && "bg-primary/15 text-primary"
+              )}
+            >
+              <Link href="/admin" prefetch={false}>
+                <Settings2 className="h-4 w-4 shrink-0" aria-hidden />
                 Admin
               </Link>
             </DropdownMenuItem>
           )}
-          {withHeaderTools ? (
-            <>
-              <DropdownMenuSeparator />
-              <TextSizeMenuSection />
-            </>
-          ) : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={(e: Event) => {

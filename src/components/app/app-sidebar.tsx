@@ -32,6 +32,7 @@ import {
   getAccountDisplayName,
 } from "@/components/app/account-dropdown-menu";
 import { AccountAvatar } from "@/components/app/account-avatar";
+import { PlanBadge } from "@/components/app/plan-badge";
 import { SiteLogo } from "@/components/app/site-logo";
 import { subscriptionStatusQueryOptions } from "@/lib/query/subscription-user";
 
@@ -79,16 +80,6 @@ export function AppSidebar({
     ...subscriptionStatusQueryOptions(),
     enabled: !!user,
   });
-  const subscriptionLabel = subscriptionStatus?.hasPremiumAccess
-    ? "Premium"
-    : subscriptionStatus?.hasProAccess
-      ? "Pro"
-      : "Free";
-  const subscriptionBadgeClass = subscriptionStatus?.hasPremiumAccess
-    ? "bg-primary text-primary-foreground ring-primary/30"
-    : subscriptionStatus?.hasProAccess
-      ? "bg-primary/10 text-primary ring-primary/30"
-      : "bg-muted text-muted-foreground ring-border";
   // `isFeatureEnabled` is rebuilt only when the app mode changes, so this refilters per mode.
   const visibleNavItems = useMemo(
     () => navItems.filter((item) => !item.feature || isFeatureEnabled(item.feature)),
@@ -158,14 +149,7 @@ export function AppSidebar({
               <AccountAvatar user={user} size={32} />
               <span className="min-w-0 flex-1 text-left text-sm font-medium">
                 <span className="block truncate">{getAccountDisplayName(user)}</span>
-                <span
-                  className={cn(
-                    "mt-0.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none ring-1",
-                    subscriptionBadgeClass
-                  )}
-                >
-                  {subscriptionLabel}
-                </span>
+                <PlanBadge status={subscriptionStatus} className="mt-0.5" />
               </span>
               <ChevronDown
                 className="h-4 w-4 shrink-0 opacity-50 transition-transform duration-200 ease-out group-data-[state=open]:-rotate-180"

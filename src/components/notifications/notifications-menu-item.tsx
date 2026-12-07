@@ -9,12 +9,13 @@ import { useNotifications } from "@/hooks/use-notifications";
  * Notifications as an item in the account menu on phones, where the header has no
  * room for the bell. It shows the unread count in red, matching the dot on the avatar.
  */
-export function NotificationsMenuItem() {
+export function NotificationsMenuItem({ className }: { className?: string }) {
   const { unreadCount } = useNotifications();
 
   return (
-    <DropdownMenuItem asChild className="min-h-9 px-2.5 text-sm [&_svg]:size-4">
-      <Link href="/account/notifications" className="flex cursor-pointer items-center gap-2.5">
+    // The account menu passes its row class, so this row matches the others' height.
+    <DropdownMenuItem asChild className={className}>
+      <Link href="/account/notifications">
         <Bell className="h-4 w-4 shrink-0" aria-hidden />
         <span className="flex-1">Notifications</span>
         {unreadCount > 0 ? (
