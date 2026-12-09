@@ -15,6 +15,7 @@ import {
 import { ordinal } from "@shared/number-format";
 
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
+import { useSnackbar } from "@/components/app/snackbar-provider";
 import { Button } from "@/components/ui/button";
 import { ChoiceChipGrid } from "@/components/ui/choice-chip";
 import { Input } from "@/components/ui/input";
@@ -82,6 +83,7 @@ function FieldLabel({ children, hint }: { children: string; hint?: string }) {
 export function BillForm({ bill }: { bill?: Bill }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { showSuccess } = useSnackbar();
   const [form, setForm] = useState<BillFormState>(() => formFromBill(bill));
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -133,6 +135,9 @@ export function BillForm({ bill }: { bill?: Bill }) {
       );
       await invalidateAfterBillChange(queryClient);
       done();
+      // The form closes, so this is the only sign the save went through.
+      const name = form.name.trim();
+      showSuccess(bill ? `Your changes to ${name} are saved.` : `${name} is added to your bills.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The bill could not be saved. Please try again.");
       setSaving(false);
@@ -147,6 +152,7 @@ export function BillForm({ bill }: { bill?: Bill }) {
       setConfirmingDelete(false);
       await invalidateAfterBillChange(queryClient);
       done();
+      showSuccess(`${bill.name} is deleted.`);
     } catch (e) {
       setConfirmingDelete(false);
       setError(e instanceof Error ? e.message : "The bill could not be deleted. Please try again.");

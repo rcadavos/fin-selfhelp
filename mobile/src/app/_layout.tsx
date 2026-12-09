@@ -5,6 +5,7 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 
+import { SnackbarProvider } from "@/components/app/snackbar-provider";
 import { ThemeRoot } from "@/components/app/theme-root";
 import { UserProvider, useUser } from "@/contexts/user-context";
 import { queryClient } from "@/lib/query/query-client";
@@ -17,7 +18,9 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <UserProvider>
         <ThemeRoot>
-          <RootNavigator />
+          <SnackbarProvider>
+            <RootNavigator />
+          </SnackbarProvider>
         </ThemeRoot>
       </UserProvider>
     </QueryClientProvider>

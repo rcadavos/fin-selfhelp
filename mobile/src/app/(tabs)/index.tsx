@@ -10,7 +10,6 @@ import { EmptyAccounts } from "@/components/accounts/empty-accounts";
 import { NetBalanceCard, NetBalanceCardSkeleton } from "@/components/accounts/net-balance-card";
 import { Screen, ScreenSection } from "@/components/app/screen";
 import { BillList, BillListSkeleton } from "@/components/bills/bill-list";
-import { BillPaymentError } from "@/components/bills/bill-payment-error";
 import { BillsSummaryCard, BillsSummaryCardSkeleton } from "@/components/bills/bills-summary-card";
 import { EmptyBills } from "@/components/bills/empty-bills";
 import { Card } from "@/components/ui/card";
@@ -75,7 +74,7 @@ function BillsDashboardContent() {
   const router = useRouter();
   const month = monthKey();
   const { data } = useSuspenseQuery(billsMonthQueryOptions(month));
-  const { pendingId, error, clearError, pay, undo } = useBillPayment(month);
+  const { pendingId, pay, undo } = useBillPayment(month);
 
   const today = startOfToday();
   const items = sortBillItems(data.items, today);
@@ -86,8 +85,6 @@ function BillsDashboardContent() {
       {items.length > 0 ? (
         <BillsSummaryCard summary={summariseBills(data.items, today)} currency={data.currency} />
       ) : null}
-
-      {error ? <BillPaymentError message={error} onDismiss={clearError} /> : null}
 
       <ScreenSection
         title={`Still to pay in ${monthName(month)}`}

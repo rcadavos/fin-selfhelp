@@ -5,7 +5,6 @@ import { Suspense, useState, useTransition } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { BillList, BillListSkeleton } from "@/components/bills/bill-list";
-import { BillPaymentError } from "@/components/bills/bill-payment-error";
 import { BillsSummaryCard, BillsSummaryCardSkeleton } from "@/components/bills/bills-summary-card";
 import { EmptyBills } from "@/components/bills/empty-bills";
 import { MonthSwitcher } from "@/components/bills/month-switcher";
@@ -53,7 +52,7 @@ function BillsContent({ month }: { month: string }) {
   const router = useRouter();
   const colors = useThemeColors();
   const { data } = useSuspenseQuery(billsMonthQueryOptions(month));
-  const { pendingId, error, clearError, pay, undo } = useBillPayment(month);
+  const { pendingId, pay, undo } = useBillPayment(month);
 
   const today = startOfToday();
   const items = sortBillItems(data.items, today);
@@ -65,8 +64,6 @@ function BillsContent({ month }: { month: string }) {
   return (
     <>
       {items.length > 0 ? <BillsSummaryCard summary={summary} currency={data.currency} /> : null}
-
-      {error ? <BillPaymentError message={error} onDismiss={clearError} /> : null}
 
       <ScreenSection
         title={`Bills in ${monthName(month)}`}

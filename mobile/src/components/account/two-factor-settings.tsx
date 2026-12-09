@@ -9,6 +9,7 @@ import {
   type TwoFactorSettingsPurpose,
 } from "@shared/two-factor";
 
+import { useSnackbar } from "@/components/app/snackbar-provider";
 import { OneTimeCodeInput } from "@/components/auth/one-time-code-input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,7 +22,6 @@ import { twoFactorStatusQueryOptions } from "@/lib/query/two-factor";
 import { cn } from "@/lib/utils/cn";
 
 type PendingChange = { purpose: TwoFactorSettingsPurpose; maskedEmail: string };
-type Feedback = { type: "error" | "success"; text: string };
 
 /**
  * Turns two-step verification by email on or off. Either way the change only lands
@@ -32,10 +32,10 @@ export function TwoFactorSettings() {
   const { data: status } = useSuspenseQuery(twoFactorStatusQueryOptions());
   const queryClient = useQueryClient();
   const colors = useThemeColors();
+  const { showError, showSuccess } = useSnackbar();
   const [pending, setPending] = useState<PendingChange | null>(null);
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [sending, setSending] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [resendIn, setResendIn] = useCountdown();
@@ -44,7 +44,6 @@ export function TwoFactorSettings() {
 
   const requestCode = async (purpose: TwoFactorSettingsPurpose) => {
     setSending(true);
-    setFeedback(null);
     const result = await sendTwoFactorSettingsCode(purpose);
     setSending(false);
     if (!result.ok) {
@@ -52,7 +51,7 @@ export function TwoFactorSettings() {
         setPending(null);
         await refetchStatus();
       }
-      setFeedback({ type: "error", text: result.error });
+      showError(result.error);
       return;
     }
     setPending({ purpose, maskedEmail: result.data.maskedEmail });
@@ -76,7 +75,7 @@ export function TwoFactorSettings() {
       if (result.restart) {
         setPending(null);
         await refetchStatus();
-        setFeedback({ type: "error", text: result.error });
+        showError(result.error);
         return;
       }
       setCodeError(result.error);
@@ -86,12 +85,11 @@ export function TwoFactorSettings() {
     setConfirming(false);
     setPending(null);
     setCode("");
-    setFeedback({
-      type: "success",
-      text: result.data.enabled
+    showSuccess(
+      result.data.enabled
         ? "Two-step verification is on. We'll email you a code each time you sign in with your password."
         : "Two-step verification is off.",
-    });
+    );
   };
 
   const handleCancel = () => {
@@ -131,15 +129,6 @@ export function TwoFactorSettings() {
             password on the web and use it to sign in.
           </Text>
         </View>
-      ) : null}
-
-      {feedback ? (
-        <Text
-          className={cn("text-sm", feedback.type === "error" ? "text-destructive" : "text-primary")}
-          accessibilityLiveRegion="polite"
-        >
-          {feedback.text}
-        </Text>
       ) : null}
 
       {pending ? (

@@ -39,7 +39,7 @@ src/
     bills/              Add a bill • edit or delete one
   components/
     ui/                 Primitives: Button, Input, Card, Skeleton
-    app/                App shell: Screen, ThemeRoot, ConfirmDialog, RouteErrorBoundary, MoreMenuSheet
+    app/                App shell: Screen, ThemeRoot, ConfirmDialog, SnackbarProvider, RouteErrorBoundary, MoreMenuSheet
     accounts/ bills/    Feature components
     onboarding/         The setup steps
     mascot/             Otto, drawn from the web's public/mascot (a Metro watch folder)
@@ -142,6 +142,9 @@ light/dark with the system setting. For props that need a raw color (icons, tab 
 - `useSuspenseQuery` / `useSuspenseQueries` inside a `<Suspense>` boundary, never `useQuery`.
 - Every route that suspends re-exports `RouteErrorBoundary` as `ErrorBoundary`.
 - Confirmations use `ConfirmDialog`. `Alert.alert` does nothing on web.
+- The result of an action (saved, deleted, failed) goes in a snackbar: `useSnackbar()` gives
+  `showSuccess`, `showError` and `showInfo`, as on the web. Snackbars show at the top and sit
+  under any `<Modal>`, so close the modal first. Errors about a form's own fields stay inline.
 - Separate inline metadata with `•`.
 - Content sits in a centered `max-w-2xl` column so tablets don't stretch it edge to edge.
 
