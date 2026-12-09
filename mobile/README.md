@@ -32,6 +32,7 @@ src/
   app/                  Expo Router routes (screens and layouts only)
     _layout.tsx         Providers + auth gate (Stack.Protected)
     sign-in.tsx         Password (+ emailed two-step code) • Google • emailed sign-in link
+    setup.tsx           First-run setup (settings, then name) until `onboarding_complete` is set
     security.tsx        Turn two-step verification on or off
     auth/callback.tsx   Where Google and sign-in links return (deep link)
     (tabs)/             Dashboard • Bills • Accounts • More (opens a bottom panel, not a screen)
@@ -40,6 +41,8 @@ src/
     ui/                 Primitives: Button, Input, Card, Skeleton
     app/                App shell: Screen, ThemeRoot, ConfirmDialog, RouteErrorBoundary, MoreMenuSheet
     accounts/ bills/    Feature components
+    onboarding/         The setup steps
+    mascot/             Otto, drawn from the web's public/mascot (a Metro watch folder)
   contexts/             UserProvider / useUser
   lib/
     api/                Data access: direct Supabase calls (the mobile "server actions")

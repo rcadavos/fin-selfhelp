@@ -8,4 +8,5 @@ export const queryKeys = {
   bill: (id: string) => [...queryKeys.bills(), "bill", id] as const,
   twoFactorStatus: () => [...queryKeys.all, "two-factor-status"] as const,
   appMode: () => [...queryKeys.all, "app-mode"] as const,
+  setupSettings: () => [...queryKeys.all, "setup-settings"] as const,
 };

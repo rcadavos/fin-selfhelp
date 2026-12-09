@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import { Bell, Check, CheckCircle2, ChevronRight, Loader2, SkipForward, TrendingUp } from "lucide-react";
+import { SettingsStep } from "@/components/onboarding/settings-step";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AmountInput } from "@/components/ui/amount-input";
@@ -31,39 +32,28 @@ import type { AccountType } from "@/actions/accounts";
 import { BANK_GROUPS, getBankColor, getBankLogoSlug } from "@/lib/constants/account-institutions";
 import { CURRENCIES } from "@/components/dashboard/account-form-dialog";
 import { ACCOUNT_TYPE_OPTIONS } from "@/lib/shared/accounts";
-import { APP_MODE_OPTIONS, type AppModeId } from "@/lib/constants/app-mode";
 import { DEFAULT_EXPENSE_CATEGORY_ID } from "@/lib/constants/expense-categories";
+import { FIX_OPTIONS, type SetupSettings } from "@/lib/constants/onboarding";
 import { useAppMode } from "@/hooks/use-app-mode";
+import { useUserPreferences } from "@/contexts/user-preferences-context";
+import { detectRegionCurrency } from "@/lib/shared/region-currency";
 import { cn } from "@/lib/utils";
 import { OttoAnimated } from "@/components/mascot/otto";
-import { OttoSays } from "@/components/mascot/otto-says";
 import { MASCOT_NAME } from "@/lib/constants/mascot";
 
-type Step = "mode" | "profile" | "account" | "expense" | "done";
+type Step = "settings" | "profile" | "account" | "expense" | "done";
 
-const FULL_STEPS: readonly Step[] = ["mode", "profile", "account", "expense", "done"];
+const FULL_STEPS: readonly Step[] = ["settings", "profile", "account", "expense", "done"];
 /** Bills mode hides accounts and expenses, so setting them up here would create data the user can't see. */
-const BILLS_STEPS: readonly Step[] = ["mode", "profile", "done"];
+const BILLS_STEPS: readonly Step[] = ["settings", "profile", "done"];
 
 const STEP_LABELS: Record<Step, string> = {
-  mode: "Mode",
+  settings: "Settings",
   profile: "Profile",
   account: "Account",
   expense: "Expense",
   done: "Done",
 };
-
-const MODE_ICONS: Record<AppModeId, typeof TrendingUp> = {
-  full: TrendingUp,
-  bills: Bell,
-};
-
-const FIX_OPTIONS = [
-  { id: "overspending", label: "Overspending every month" },
-  { id: "missing_bills", label: "Missing bill payments" },
-  { id: "no_savings", label: "Not saving enough" },
-  { id: "losing_track", label: "Losing track of finances" },
-];
 
 const GOAL_OPTIONS = [
   { id: "travel_savings", label: "Travel savings goal" },
@@ -77,22 +67,45 @@ const GOAL_OPTIONS = [
 interface Props {
   initialName: string;
   userId: string;
+  /** Whether the stored preferences already name a currency; if not, the device's region picks the default. */
+  currencySaved: boolean;
 }
 
-export function SetupWizard({ initialName }: Props) {
+export function SetupWizard({ initialName, currencySaved }: Props) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { refreshUser } = useUser();
-  const { mode, isBillsMode, setMode } = useAppMode();
-  const [step, setStep] = useState<Step>("mode");
+  const { isBillsMode } = useAppMode();
+  const { preferences, isSynced, setPreferences } = useUserPreferences();
+  const [step, setStep] = useState<Step>("settings");
   const [isPending, startTransition] = useTransition();
 
-  // Step 1 — profile
+  // Step 1 — settings. Only the user's picks are kept here; the rest comes from the stored
+  // preferences, which load after hydration (`isSynced`), so the region guess below never
+  // runs during server rendering. Nothing is saved until Continue.
+  const [settingsEdits, setSettingsEdits] = useState<Partial<SetupSettings>>({});
+  const regionCurrency = useMemo(
+    () => (isSynced && !currencySaved ? detectRegionCurrency(navigator.languages) : null),
+    [isSynced, currencySaved],
+  );
+  const settings: SetupSettings | null = isSynced
+    ? {
+        appMode: preferences.appMode,
+        currency: regionCurrency ?? preferences.currency,
+        dateFormat: preferences.dateFormat,
+        timeFormat: preferences.timeFormat,
+        numberGrouping: preferences.numberGrouping,
+        language: preferences.language,
+        ...settingsEdits,
+      }
+    : null;
+
+  // Step 2 — profile
   const [name, setName] = useState(initialName);
   const [fixes, setFixes] = useState<string[]>([]);
   const [goals, setGoals] = useState<string[]>([]);
 
-  // Step 2 — account
+  // Step 3 — account
   const [bankName, setBankName] = useState("");
   const [accountAlias, setAccountAlias] = useState("");
   const [accountType, setAccountType] = useState<AccountType>("debit");
@@ -101,7 +114,7 @@ export function SetupWizard({ initialName }: Props) {
   const [maintainingBalance, setMaintainingBalance] = useState("");
   const [accountError, setAccountError] = useState("");
 
-  // Step 3 — expense
+  // Step 4 — expense
   const [expenseCategoryId, setExpenseCategoryId] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseNote, setExpenseNote] = useState("");
@@ -111,7 +124,9 @@ export function SetupWizard({ initialName }: Props) {
   const { data: categories = [] } = useQuery(categoriesQueryOptions());
   const { data: accounts = [] } = useQuery(accountsQueryOptions());
 
-  const steps = useMemo(() => (isBillsMode ? BILLS_STEPS : FULL_STEPS), [isBillsMode]);
+  // While step 1 is open the mode picked there, not yet saved, decides which steps follow.
+  const billsSteps = step === "settings" && settings ? settings.appMode === "bills" : isBillsMode;
+  const steps = billsSteps ? BILLS_STEPS : FULL_STEPS;
   const stepIndex = steps.indexOf(step);
 
   function toggleItem(list: string[], setList: (v: string[]) => void, id: string) {
@@ -120,6 +135,14 @@ export function SetupWizard({ initialName }: Props) {
 
   function finishAndRedirect() {
     router.push("/dashboard");
+  }
+
+  function handleSettingsNext() {
+    if (!settings) return;
+    // Saved through the preferences provider, which persists them to the profile.
+    setPreferences((prev) => ({ ...prev, ...settings }));
+    if (CURRENCIES.some((c) => c.value === settings.currency)) setCurrency(settings.currency);
+    setStep("profile");
   }
 
   function handleProfileNext() {
@@ -231,12 +254,13 @@ export function SetupWizard({ initialName }: Props) {
         </div>
       )}
 
-      <div className="w-full max-w-md">
-        {step === "mode" && (
-          <ModeStep
-            mode={mode}
-            onSelectMode={setMode}
-            onNext={() => setStep("profile")}
+      <div className={cn("w-full", step === "settings" ? "max-w-2xl" : "max-w-md")}>
+        {step === "settings" && (
+          <SettingsStep
+            settings={settings}
+            onChange={(patch) => setSettingsEdits((prev) => ({ ...prev, ...patch }))}
+            onNext={handleSettingsNext}
+            stepCount={steps.length - 1}
             isPending={isPending}
           />
         )}
@@ -304,82 +328,6 @@ export function SetupWizard({ initialName }: Props) {
 
 // ─── Step components ──────────────────────────────────────────────────────────
 
-interface ModeStepProps {
-  mode: AppModeId;
-  onSelectMode: (next: AppModeId) => void;
-  onNext: () => void;
-  isPending: boolean;
-}
-
-function ModeStep({ mode, onSelectMode, onNext, isPending }: ModeStepProps) {
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          How do you want to use OmniTrak?
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          You can change this any time in Settings.
-        </p>
-      </div>
-
-      <div className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          {APP_MODE_OPTIONS.map((option) => {
-            const selected = option.value === mode;
-            const Icon = MODE_ICONS[option.value];
-            return (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => onSelectMode(option.value)}
-                aria-pressed={selected}
-                className={cn(
-                  "relative flex flex-col gap-2 surface border p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  selected
-                    ? "border-primary bg-primary/5 ring-1 ring-primary"
-                    : "border-border bg-background hover:bg-muted",
-                )}
-              >
-                {selected && (
-                  <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                    <Check className="h-3 w-3" />
-                  </span>
-                )}
-                <Icon className={cn("h-5 w-5", selected ? "text-primary" : "text-muted-foreground/60")} />
-                <div className="pr-7">
-                  <p className={cn("text-sm font-semibold", selected && "text-primary")}>{option.label}</p>
-                  <p className="text-xs font-medium text-muted-foreground">{option.tagline}</p>
-                </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">{option.description}</p>
-                <ul className="space-y-1">
-                  {option.includes.map((item) => (
-                    <li key={item} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                      <CheckCircle2
-                        className={cn("h-3 w-3 shrink-0", selected ? "text-primary" : "text-muted-foreground/30")}
-                      />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Nothing is deleted when you switch — hidden pages just come back.
-        </p>
-      </div>
-
-      <StepFooter
-        onNext={onNext}
-        nextLabel="Continue"
-        isPending={isPending}
-      />
-    </div>
-  );
-}
-
 interface ProfileStepProps {
   name: string;
   setName: (v: string) => void;
@@ -397,15 +345,11 @@ function ProfileStep({ name, setName, fixes, goals, showGoals, onToggleFix, onTo
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-          Welcome to OmniTrak 👋
-        </h1>
+        {/* Otto introduces himself on the Settings step, which is the first screen now. */}
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">A little about you</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Let&apos;s personalize your experience. This only takes a minute.
         </p>
-        <OttoSays face className="mt-4">
-          Hi, I&rsquo;m {MASCOT_NAME}. I&rsquo;ll keep watch over your bills from here on.
-        </OttoSays>
       </div>
 
       <div className="space-y-2">

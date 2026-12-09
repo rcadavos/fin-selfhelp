@@ -1,10 +1,12 @@
 /**
  * Otto, OmniTrak's owl mascot. His drawings are `public/mascot/*.svg`, drawn by `npm run mascot:draw`
  * (`scripts/generate-mascot.mjs`); never edit those files by hand. Show him through the components in
- * `src/components/mascot/`.
+ * `src/components/mascot/`. His name and face tilt are in `src/lib/shared/mascot.ts`, which the mobile app reads too.
  */
 
-export const MASCOT_NAME = "Otto";
+import { MASCOT_NAME } from "@/lib/shared/mascot";
+
+export { MASCOT_NAME, OTTO_FACE_TILT_DEG } from "@/lib/shared/mascot";
 
 /** The assistant's name in the app, after him. */
 export const ASSISTANT_NAME = `Ask ${MASCOT_NAME}`;
@@ -16,9 +18,6 @@ export const OTTO_VERSION = 1;
 export function ottoSrc(file: string): string {
   return `/mascot/${file}?v=${OTTO_VERSION}`;
 }
-
-/** His head tilt wherever his face shows on its own (the logo, avatars, buttons): a curious owl's. */
-export const OTTO_FACE_TILT_DEG = -10;
 
 /**
  * How far below his box's bottom edge his feet sit, as a share of the box (his feet are at 87% of it), and how far

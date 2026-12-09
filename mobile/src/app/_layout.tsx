@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { ThemeRoot } from "@/components/app/theme-root";
 import { UserProvider, useUser } from "@/contexts/user-context";
 import { queryClient } from "@/lib/query/query-client";
+import { isOnboardingComplete } from "@/lib/utils/user";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -33,13 +34,20 @@ function RootNavigator() {
   // The splash screen stays up until the stored session is read, so there is no signed-out flash.
   if (loading) return null;
 
+  // A new account sees setup first, as the web sends it to /setup; finishing it updates
+  // the user's metadata, and the stack swaps to the tabs.
+  const needsSetup = !!user && !isOnboardingComplete(user);
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!!user}>
+      <Stack.Protected guard={!!user && !needsSetup}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="security" />
         <Stack.Screen name="bills/new" />
         <Stack.Screen name="bills/[id]" />
+      </Stack.Protected>
+      <Stack.Protected guard={needsSetup}>
+        <Stack.Screen name="setup" />
       </Stack.Protected>
       <Stack.Protected guard={!user}>
         <Stack.Screen name="sign-in" />
