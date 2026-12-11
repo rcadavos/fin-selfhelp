@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getRecentPaidMonths } from "@/lib/paid-month";
 import { isBillDueInPaidMonth } from "@/lib/shared/billing-period";
+import { billMonthAmount } from "@/lib/shared/bill-amount";
 
 export type PaymentMonthStats = {
   month: string;
@@ -256,7 +257,14 @@ export async function getMonthlyBreakdown(
   const { error: authErr, profileId } = await getProfileId(supabase);
   if (authErr || !profileId) return { error: authErr ?? "Not logged in." };
 
-  const [{ data: expenseRows, error }, { data: billRows }, { data: billPaymentRows }] = await Promise.all([
+  const monthKeys = getRecentPaidMonths(months);
+
+  const [
+    { data: expenseRows, error },
+    { data: billRows },
+    { data: billPaymentRows },
+    { data: actualAmountRows },
+  ] = await Promise.all([
     supabase
       .from("expense_entries")
       .select("amount, category_id, created_at")
@@ -269,6 +277,11 @@ export async function getMonthlyBreakdown(
       .from("bill_payments")
       .select("bill_id, paid_month, amount_paid")
       .eq("profile_id", profileId),
+    supabase
+      .from("bill_actual_amounts")
+      .select("bill_id, month, amount")
+      .eq("profile_id", profileId)
+      .in("month", monthKeys),
   ]);
   if (error) return { error: error.message };
 
@@ -276,7 +289,10 @@ export async function getMonthlyBreakdown(
   const allBills = billRows ?? [];
   const allBillPayments = billPaymentRows ?? [];
   const billById = new Map(allBills.map((b) => [b.id as string, b]));
-  const monthKeys = getRecentPaidMonths(months);
+  /** A month's actual amount for a bill, keyed `billId:YYYY-MM`. */
+  const actualAmountByBillMonth = new Map(
+    (actualAmountRows ?? []).map((r) => [`${r.bill_id}:${r.month}`, Number(r.amount ?? 0)]),
+  );
 
   // Whether a bill is "due" for the given month based on billing_period:
   //   monthly   → every month (within its lifetime)
@@ -294,7 +310,7 @@ export async function getMonthlyBreakdown(
     // Bills: all non-savings bills that are due in this month (any billing period)
     const bills = allBills
       .filter((b) => b.category_id !== "savings" && isBillDueInMonth(b, month))
-      .reduce((s, b) => s + Number(b.amount), 0);
+      .reduce((s, b) => s + billMonthAmount(b.amount, actualAmountByBillMonth.get(`${b.id}:${month}`)), 0);
 
     // Bills paid: only count payments for bills that are actually due this month.
     // Restricting to isBillDueInMonth keeps billsPaid and bills in sync —

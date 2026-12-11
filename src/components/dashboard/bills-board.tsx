@@ -38,6 +38,7 @@ import { DEFAULT_USER_PREFERENCES } from "@/lib/user-preferences";
 import {
   toggleBillPayment,
   markBillPaid,
+  markBillPaidWithActualAmount,
   addBill,
   updateBill,
   deleteBill,
@@ -50,6 +51,7 @@ import {
 import { billAmountDue, canCarryOverBill } from "@/lib/planned-expenses/carry-over";
 import { CarryOverDialog } from "@/components/dashboard/planned-expenses/carry-over";
 import { PartialPaymentDialog } from "@/components/dashboard/partial-payment-dialog";
+import { ActualAmountPaymentDialog } from "@/components/dashboard/actual-amount-payment-dialog";
 import { type AccountRow } from "@/actions/accounts";
 import {
   accountsQueryOptions,
@@ -69,6 +71,7 @@ import { DashboardSkeleton } from "./dashboard-skeleton";
 import {
   PlannedExpenseFormDialog as BillDialog,
   billToForm,
+  actualAmountToPersist,
   dueMonthToPersist,
   reminderDaysToPersist,
   EMPTY_BILL_FORM as EMPTY_FORM,
@@ -269,6 +272,8 @@ export function BillsBoard() {
   const [heroDismissed, setHeroDismissed] = useState(false);
   const [editingBill, setEditingBill] = useState<BillRowModel | null>(null);
   const [partialBill, setPartialBill] = useState<BillRowModel | null>(null);
+  const [actualBill, setActualBill] = useState<BillRowModel | null>(null);
+  const [actualPending, setActualPending] = useState(false);
   const [carryRow, setCarryRow] = useState<PlannedExpenseRow | null>(null);
   const [carryError, setCarryError] = useState<string | null>(null);
   const [carryPending, setCarryPending] = useState(false);
@@ -344,6 +349,10 @@ export function BillsBoard() {
     () => billsDataQuery.data?.carriedOutByBillId ?? {},
     [billsDataQuery.data?.carriedOutByBillId]
   );
+  const actualAmountByBillId = useMemo(
+    () => billsDataQuery.data?.actualAmountByBillId ?? {},
+    [billsDataQuery.data?.actualAmountByBillId]
+  );
   /** The month a bill viewed here would carry over into, e.g. "2026-12" • "December". */
   const nextMonth = useMemo(() => shiftPaidMonth(paidMonth, 1), [paidMonth]);
   const nextMonthLabel = nextMonth ? paidMonthName(nextMonth) : null;
@@ -375,9 +384,10 @@ export function BillsBoard() {
         failedBillIds: failedIds,
         carriedInByBillId,
         carriedOutByBillId,
+        actualAmountByBillId,
         paidMonth,
       }),
-    [bills, paymentAmountByBillId, paidAtByBillId, failedIds, carriedInByBillId, carriedOutByBillId, paidMonth]
+    [bills, paymentAmountByBillId, paidAtByBillId, failedIds, carriedInByBillId, carriedOutByBillId, actualAmountByBillId, paidMonth]
   );
   const groups = useMemo(() => groupPlannedExpenses(rows), [rows]);
   const summary = useMemo(() => summarisePlannedExpenses(rows), [rows]);
@@ -406,6 +416,8 @@ export function BillsBoard() {
       year,
       month0,
       monthLabel: monthDate.toLocaleDateString("en-PH", { month: "long" }),
+      /** "December 2026": names the month an actual amount is set for. */
+      monthYearLabel: `${monthDate.toLocaleDateString("en-PH", { month: "long" })} ${year}`,
       daysInMonth: new Date(year, month0 + 1, 0).getDate(),
       todayDay: now.getFullYear() === year && now.getMonth() === month0 ? now.getDate() : null,
     };
@@ -578,7 +590,7 @@ export function BillsBoard() {
       const wasPaid = old.paidBillIds.includes(billId);
       const bill = old.bills.find((b) => b.id === billId);
       // The server pays the month's full amount, carried-in balance included.
-      const billAmount = bill ? billAmountDue(bill, old.carriedInByBillId) : 0;
+      const billAmount = bill ? billAmountDue(bill, old.carriedInByBillId, old.actualAmountByBillId) : 0;
       if (wasPaid) {
         const nextAmounts = { ...old.paymentAmountByBillId };
         delete nextAmounts[billId];
@@ -653,6 +665,37 @@ export function BillsBoard() {
     queryClient.invalidateQueries({ queryKey: [...queryKeys.all, "expenses"] });
   }
 
+  /** Saves the month's actual amount, then pays the month in full at it. */
+  async function handleActualSubmit(actualAmount: number) {
+    if (!actualBill) return;
+    setToggleError(null);
+    setActualPending(true);
+    const res = await markBillPaidWithActualAmount(actualBill.id, paidMonth, actualAmount);
+    setActualPending(false);
+    if (res.error === "insufficient_balance" && res.insufficientBalance) {
+      setToggleError({
+        kind: "insufficient_balance",
+        accountId: res.insufficientBalance.accountId,
+        available: res.insufficientBalance.available,
+        required: res.insufficientBalance.required,
+        billNote: actualBill.note?.trim() || getCategoryLabel(actualBill.category_id, categories),
+      });
+      setActualBill(null);
+      return;
+    }
+    if (res.error) {
+      setToggleError({ kind: "generic", message: BILL_CARRY_OVER_ERRORS[res.error] ?? res.error });
+      setActualBill(null);
+      return;
+    }
+    setActualBill(null);
+    // The bill's own page reads the month's amount from its history too.
+    queryClient.invalidateQueries({ queryKey: queryKeys.billPaymentsHistory(actualBill.id) });
+    invalidate();
+    invalidateAccountQueries(queryClient);
+    queryClient.invalidateQueries({ queryKey: [...queryKeys.all, "expenses"] });
+  }
+
   async function handleAdd(form: BillFormState) {
     startTransition(async () => {
       const dueDateYmd = `1970-01-${form.dueDate.padStart(2, "0")}`;
@@ -671,6 +714,7 @@ export function BillsBoard() {
         form.vehicleId || null,
         form.vehicleCategory || null,
         form.autoDebit,
+        { month: paidMonth, amount: actualAmountToPersist(form) },
       );
       if (!res.error) {
         closeAddDialog();
@@ -700,10 +744,13 @@ export function BillsBoard() {
         form.vehicleId || null,
         form.vehicleCategory || null,
         form.autoDebit,
+        { month: paidMonth, amount: actualAmountToPersist(form) },
       );
       if (!res.error) {
         setEditingBill(null);
         invalidate();
+        // The month's actual amount shows in the bill's own history too.
+        queryClient.invalidateQueries({ queryKey: queryKeys.billPaymentsHistory(editingBill.id) });
         invalidateVehicleQueriesIfTransportAffected(queryClient, form.categoryId);
       }
     });
@@ -1032,6 +1079,7 @@ export function BillsBoard() {
                             isPending={pendingIds.has(row.bill.id)}
                             carryTargetLabel={carryTargetFor(row)}
                             onToggle={() => handleToggle(row.bill.id)}
+                            onActualPaidClick={() => { setToggleError(null); setActualBill(row.bill); }}
                             onPartialClick={() => { setToggleError(null); setPartialBill(row.bill); }}
                             onCarryOver={() => openCarryOver(row)}
                             onUndoCarryOver={() => handleUndoCarryOver(row.bill.id)}
@@ -1068,6 +1116,7 @@ export function BillsBoard() {
           vehicles={vehicles}
           freeReminderUsed={freeReminderUsed}
           lockedFreeReminderBillId={lockedFreeReminderBillId}
+          actualMonthLabel={monthMeta.monthYearLabel}
         />
       )}
 
@@ -1077,13 +1126,14 @@ export function BillsBoard() {
           onClose={() => setEditingBill(null)}
           onSave={handleEdit}
           onDelete={() => { setEditingBill(null); setDeletingId(editingBill.id); }}
-          initial={billToForm(editingBill)}
+          initial={billToForm(editingBill, actualAmountByBillId[editingBill.id])}
           editingBillId={editingBill.id}
           isPending={isPending}
           accounts={accounts}
           vehicles={vehicles}
           freeReminderUsed={freeReminderUsed}
           lockedFreeReminderBillId={lockedFreeReminderBillId}
+          actualMonthLabel={monthMeta.monthYearLabel}
         />
       )}
 
@@ -1092,10 +1142,25 @@ export function BillsBoard() {
           open={!!partialBill}
           onClose={() => setPartialBill(null)}
           billLabel={partialBill.note ?? getCategoryLabel(partialBill.category_id, categories)}
-          billAmount={billAmountDue(partialBill, carriedInByBillId)}
+          billAmount={billAmountDue(partialBill, carriedInByBillId, actualAmountByBillId)}
           alreadyPaid={paymentAmountByBillId[partialBill.id] ?? 0}
           onSubmit={handlePartialSubmit}
           isPending={isPending}
+          currency={currency}
+        />
+      )}
+
+      {actualBill && (
+        <ActualAmountPaymentDialog
+          open={!!actualBill}
+          onClose={() => setActualBill(null)}
+          billLabel={actualBill.note ?? getCategoryLabel(actualBill.category_id, categories)}
+          monthLabel={monthMeta.monthYearLabel}
+          originalAmount={actualBill.amount}
+          actualAmount={actualAmountByBillId[actualBill.id] ?? null}
+          carriedIn={carriedInByBillId[actualBill.id]?.amount ?? 0}
+          onSubmit={handleActualSubmit}
+          isPending={actualPending}
           currency={currency}
         />
       )}

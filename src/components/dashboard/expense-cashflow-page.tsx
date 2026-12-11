@@ -202,6 +202,7 @@ export function ExpenseCashflowPage({
   const failedBillIds = billsDataQuery.data?.failedBillIds;
   const carriedInByBillId = billsDataQuery.data?.carriedInByBillId;
   const carriedOutByBillId = billsDataQuery.data?.carriedOutByBillId;
+  const actualAmountByBillId = billsDataQuery.data?.actualAmountByBillId;
   // A bill carried over to next month is skipped this month, so it is not one to pay.
   const monthBills = useMemo(
     () =>
@@ -215,8 +216,8 @@ export function ExpenseCashflowPage({
   );
   // Each bill at this month's amount: anything carried in from last month included.
   const billsTotal = useMemo(
-    () => monthBills.reduce((s, b) => s + billAmountDue(b, carriedInByBillId), 0),
-    [monthBills, carriedInByBillId],
+    () => monthBills.reduce((s, b) => s + billAmountDue(b, carriedInByBillId, actualAmountByBillId), 0),
+    [monthBills, carriedInByBillId, actualAmountByBillId],
   );
   // Only sum payments for bills that are actually due this month so billsPaid
   // and billsTotal always cover the same set (prevents billsPaid > billsTotal).
@@ -238,7 +239,7 @@ export function ExpenseCashflowPage({
       .map((b) => ({
         id: b.id,
         name: b.note?.trim() || "Bill",
-        amount: billAmountDue(b, carriedInByBillId),
+        amount: billAmountDue(b, carriedInByBillId, actualAmountByBillId),
         paidAmount: Number(paymentAmountByBillId[b.id] ?? 0),
         // Auto-debit is inert where the mode switches it off, so the row must not
         // claim "pays itself" there; it falls through to the normal due-date pill.
@@ -251,7 +252,7 @@ export function ExpenseCashflowPage({
           (a.due?.getTime() ?? Number.MAX_SAFE_INTEGER) -
           (b.due?.getTime() ?? Number.MAX_SAFE_INTEGER),
       );
-  }, [monthBills, paymentAmountByBillId, failedBillIds, carriedInByBillId, isFeatureEnabled, paidMonthYm]);
+  }, [monthBills, paymentAmountByBillId, failedBillIds, carriedInByBillId, actualAmountByBillId, isFeatureEnabled, paidMonthYm]);
 
   const fullyPaidCount = useMemo(() => billItems.filter(isBillFullyPaid).length, [billItems]);
   const billsLeftCount = billItems.length - fullyPaidCount;

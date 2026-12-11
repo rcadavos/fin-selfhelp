@@ -7,6 +7,7 @@ import { CheckCircle2, Circle, Receipt } from "lucide-react";
 import { ContentHeader } from "@/components/app/content-header";
 import { categoriesQueryOptions } from "@/lib/query/categories";
 import { loadSharedBillsData, granteeSharedToggleBillPayment, type BillRow, type SharedBillsData } from "@/actions/bills";
+import { billMonthAmount } from "@/lib/shared/bill-amount";
 import { getCurrentPaidMonth } from "@/lib/paid-month";
 import { formatCurrency, cn } from "@/lib/utils";
 import { getDueDayOfMonthFromYmd, effectiveDueDateInPaidMonth, parseYmToYearMonth } from "@/lib/expense-due-date";
@@ -69,6 +70,9 @@ export function SharedPartnerBillsPage({ params }: Props) {
   const bills = data?.bills ?? [];
   const paidIds = useMemo(() => new Set(data?.paidBillIds ?? []), [data]);
   const paymentAmountByBillId = data?.paymentAmountByBillId ?? {};
+  const actualAmountByBillId = data?.actualAmountByBillId ?? {};
+  /** What a bill asks for this month: its actual amount for the month, or its own. */
+  const monthAmount = (bill: BillRow) => billMonthAmount(bill.amount, actualAmountByBillId[bill.id]);
 
   const categories = useMemo(
     () => dbCategories.map((c) => ({ id: c.id, label: c.label, bgClass: c.bgClass })),
@@ -103,14 +107,14 @@ export function SharedPartnerBillsPage({ params }: Props) {
   }, [filteredBills, paidIds, paidMonth]);
 
   const { total, remaining, unpaid } = useMemo(() => {
-    const t = filteredBills.reduce((s, b) => s + b.amount, 0);
+    const t = filteredBills.reduce((s, b) => s + billMonthAmount(b.amount, actualAmountByBillId[b.id]), 0);
     const paid = filteredBills.reduce((s, b) => s + (paymentAmountByBillId[b.id] ?? 0), 0);
     return {
       total: t,
       remaining: Math.max(0, t - paid),
       unpaid: filteredBills.filter((b) => !paidIds.has(b.id)).length,
     };
-  }, [filteredBills, paidIds, paymentAmountByBillId]);
+  }, [filteredBills, paidIds, paymentAmountByBillId, actualAmountByBillId]);
 
   const tabCounts = useMemo(
     () =>
@@ -126,7 +130,8 @@ export function SharedPartnerBillsPage({ params }: Props) {
 
     // Optimistic update — keep paidBillIds and paymentAmountByBillId in sync.
     const wasPaid = paidIds.has(billId);
-    const billAmount = bills.find((b) => b.id === billId)?.amount ?? 0;
+    const bill = bills.find((b) => b.id === billId);
+    const billAmount = bill ? monthAmount(bill) : 0;
     setData((d) => {
       if (!d) return d;
       if (wasPaid) {
@@ -275,7 +280,7 @@ export function SharedPartnerBillsPage({ params }: Props) {
                   </div>
 
                   <p className={cn("flex-shrink-0 text-sm font-semibold tabular-nums", isPaid && "text-muted-foreground")}>
-                    {formatCurrency(bill.amount, "USD")}
+                    {formatCurrency(monthAmount(bill), "USD")}
                   </p>
                 </div>
               );

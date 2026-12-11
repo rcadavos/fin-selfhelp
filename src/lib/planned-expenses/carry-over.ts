@@ -7,6 +7,7 @@
  */
 
 import type { BillRow } from "@/actions/bills";
+import { billMonthAmount } from "@/lib/shared/bill-amount";
 
 /** This month's balance, moved into `toMonth`. The bill is skipped this month. */
 export type BillCarryOut = { amount: number; toMonth: string; note: string | null };
@@ -19,12 +20,18 @@ export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-/** What a bill asks for in a month: its usual amount plus anything carried into that month. */
+/**
+ * What a bill asks for in a month: the month's actual amount when it has one (else the
+ * bill's usual amount), plus anything carried into that month.
+ */
 export function billAmountDue(
   bill: Pick<BillRow, "id" | "amount">,
-  carriedInByBillId: Record<string, BillCarryIn> | undefined
+  carriedInByBillId: Record<string, BillCarryIn> | undefined,
+  actualAmountByBillId: Record<string, number> | undefined,
 ): number {
-  return roundMoney(bill.amount + (carriedInByBillId?.[bill.id]?.amount ?? 0));
+  return roundMoney(
+    billMonthAmount(bill.amount, actualAmountByBillId?.[bill.id]) + (carriedInByBillId?.[bill.id]?.amount ?? 0),
+  );
 }
 
 /**

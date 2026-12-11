@@ -44,11 +44,16 @@ export type BillHistoryMonth = {
   carryOut: BillCarryOverHistoryRow | null;
   /** A balance carried into that month from the one before. */
   carryIn: BillCarryOverHistoryRow | null;
-  /** What the bill asked for that month: its amount today, plus anything carried in. */
+  /** What the bill asked for that month: its actual amount for that month (else its amount today), plus anything carried in. */
   due: number;
   paid: number;
   status: BillMonthStatus;
 };
+
+/** What a bill asked for in `month` before anything carried in: that month's actual amount, or the bill's own. */
+function monthBase(billAmount: number, actualByMonth: Record<string, number>, month: string): number {
+  return actualByMonth[month] ?? billAmount;
+}
 
 export type BillHistoryYear = {
   year: string;
@@ -66,6 +71,8 @@ export function buildBillHistoryMonths(
   payments: BillPaymentHistoryRow[],
   carryOvers: BillCarryOverHistoryRow[],
   billAmount: number,
+  /** Months with an actual amount of their own, YYYY-MM to amount. */
+  actualByMonth: Record<string, number>,
 ): BillHistoryMonth[] {
   const byMonth = new Map<string, Omit<BillHistoryMonth, "due" | "paid" | "status">>();
   const entry = (month: string) => {
@@ -84,7 +91,7 @@ export function buildBillHistoryMonths(
 
   return Array.from(byMonth.values())
     .map((m): BillHistoryMonth => {
-      const due = roundMoney(billAmount + (m.carryIn?.amount ?? 0));
+      const due = roundMoney(monthBase(billAmount, actualByMonth, m.month) + (m.carryIn?.amount ?? 0));
       const paid = m.payment?.amount ?? 0;
       const status: BillMonthStatus = m.carryOut ? "carried" : paid >= due ? "paid" : "partial";
       return { ...m, due, paid, status };
@@ -132,6 +139,8 @@ export function buildBillRecord(
   history: BillHistoryMonth[],
   currentMonth: string,
   count: number,
+  /** Months with an actual amount of their own, YYYY-MM to amount. */
+  actualByMonth: Record<string, number>,
 ): BillRecordMonth[] {
   const since = bill.created_at.slice(0, 7);
   const until = bill.end_date?.slice(0, 7) ?? null;
@@ -155,7 +164,7 @@ export function buildBillRecord(
         : bill.billing_period === "monthly"
           ? "missed"
           : "none";
-    record.push({ month, status, paid: 0, due: bill.amount, share: 0 });
+    record.push({ month, status, paid: 0, due: monthBase(bill.amount, actualByMonth, month), share: 0 });
   }
   return record;
 }
@@ -201,7 +210,7 @@ export function summariseBillHistory(
 
 export type PastPaymentMonth = {
   month: string;
-  /** What that month asked for: the bill's amount today, plus anything carried in. */
+  /** What that month asked for: its actual amount (else the bill's amount today), plus anything carried in. */
   due: number;
 };
 
@@ -216,6 +225,8 @@ export function pastPaymentMonths(
   carryOvers: BillCarryOverHistoryRow[],
   currentMonth: string,
   count: number,
+  /** Months with an actual amount of their own, YYYY-MM to amount. */
+  actualByMonth: Record<string, number>,
 ): PastPaymentMonth[] {
   // Every listed month has a payment or was carried out of, so all of them are taken.
   const taken = new Set(history.map((h) => h.month));
@@ -227,7 +238,7 @@ export function pastPaymentMonths(
     const carriedIn = carryOvers
       .filter((c) => c.to_month === month)
       .reduce((sum, c) => sum + c.amount, 0);
-    months.push({ month, due: roundMoney(bill.amount + carriedIn) });
+    months.push({ month, due: roundMoney(monthBase(bill.amount, actualByMonth, month) + carriedIn) });
   }
   return months;
 }

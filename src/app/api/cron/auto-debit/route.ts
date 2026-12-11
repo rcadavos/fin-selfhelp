@@ -4,6 +4,7 @@ import { fetchProfileIdsWithFeatureOff } from "@/lib/app-mode-server";
 import { getDueDayOfMonthFromYmd, getCandidateDueDatesForBill } from "@/lib/expense-due-date";
 import { getCurrentPaidMonth } from "@/lib/paid-month";
 import { roundMoney } from "@/lib/planned-expenses/carry-over";
+import { billMonthAmount } from "@/lib/shared/bill-amount";
 
 function todayLocalYmd(now: Date): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -93,6 +94,20 @@ export async function GET(request: Request) {
     }
   }
 
+  // This month's actual amounts: a bill with one is debited that instead of its own
+  // amount. Fail CLOSED: without this, a bill would be debited the wrong amount.
+  const { data: actualRows, error: actualErr } = await supabase
+    .from("bill_actual_amounts")
+    .select("bill_id, amount")
+    .eq("month", paidMonth);
+  if (actualErr) {
+    return NextResponse.json({ error: `Actual amount lookup failed — ${actualErr.message}` }, { status: 500 });
+  }
+  const actualAmountByBillId = new Map<string, number>();
+  for (const row of actualRows ?? []) {
+    actualAmountByBillId.set(String(row.bill_id), Number(row.amount ?? 0));
+  }
+
   let marked = 0;
   let markedFailed = 0;
   let skippedAlreadyPaid = 0;
@@ -178,8 +193,12 @@ export async function GET(request: Request) {
       continue;
     }
 
-    // This month's full amount: the bill's own plus anything carried in from last month.
-    const billAmount = roundMoney(Number(bill.amount) + (carriedInByBillId.get(String(bill.id)) ?? 0));
+    // This month's full amount: its actual amount for the month, or the bill's own,
+    // plus anything carried in from last month.
+    const billAmount = roundMoney(
+      billMonthAmount(bill.amount, actualAmountByBillId.get(String(bill.id))) +
+        (carriedInByBillId.get(String(bill.id)) ?? 0),
+    );
     const accountId = (bill.account_id as string | null) ?? null;
 
     // Balance check when account is linked

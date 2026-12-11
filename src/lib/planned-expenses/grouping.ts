@@ -121,8 +121,13 @@ export type PlannedExpenseRow = {
   bill: BillRow;
   /** Effective due date inside the viewed month, or null when the bill has none. */
   due: Date | null;
-  /** What the bill asks for this month: its own amount plus anything carried in from last month. */
+  /**
+   * What the bill asks for this month: its actual amount for the month when it has one
+   * (else its own amount), plus anything carried in from last month.
+   */
   amountDue: number;
+  /** This month's actual amount, or null when the month uses the bill's own amount. Already part of `amountDue`. */
+  actualAmount: number | null;
   /** A balance carried into this month from last month, or null. Already part of `amountDue`. */
   carriedIn: BillCarryIn | null;
   /** This month's balance carried into next month, or null. When set the bill is skipped this month. */
@@ -233,6 +238,8 @@ export type BuildRowsInput = {
   carriedInByBillId?: Record<string, BillCarryIn>;
   /** This month's balances carried into next month, by bill id. Those bills are skipped. */
   carriedOutByBillId?: Record<string, BillCarryOut>;
+  /** This month's actual amounts, by bill id. They replace the bill's amount this month. */
+  actualAmountByBillId?: Record<string, number>;
   paidMonth: string;
   today?: Date;
 };
@@ -283,6 +290,7 @@ export function buildPlannedExpenseRows({
   failedBillIds,
   carriedInByBillId = {},
   carriedOutByBillId = {},
+  actualAmountByBillId = {},
   paidMonth,
   today = startOfToday(),
 }: BuildRowsInput): PlannedExpenseRow[] {
@@ -293,7 +301,8 @@ export function buildPlannedExpenseRows({
     const carriedIn = carriedInByBillId[bill.id] ?? null;
     const carryOut = carriedOutByBillId[bill.id] ?? null;
     const isCarried = carryOut !== null;
-    const amountDue = billAmountDue(bill, carriedInByBillId);
+    const actualAmount = actualAmountByBillId[bill.id] ?? null;
+    const amountDue = billAmountDue(bill, carriedInByBillId, actualAmountByBillId);
     const amountPaid = Number(paymentAmountByBillId[bill.id] ?? 0);
     const outstanding = isCarried ? 0 : Math.max(0, roundMoney(amountDue - amountPaid));
     const isSettled = !isCarried && amountPaid > 0 && outstanding <= 0;
@@ -343,6 +352,7 @@ export function buildPlannedExpenseRows({
       bill,
       due,
       amountDue,
+      actualAmount,
       carriedIn,
       carryOut,
       amountPaid,

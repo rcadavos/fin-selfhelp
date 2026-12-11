@@ -156,7 +156,7 @@ export function AccountSelect({
       if (index !== active) setActiveIndex(index);
     },
     className: cn(
-      "flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none",
+      "flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none max-sm:min-h-11 max-sm:px-3 max-sm:text-base",
       index === active ? "bg-accent text-accent-foreground" : value === optionId && "bg-accent/60",
     ),
   });

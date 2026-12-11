@@ -14,6 +14,7 @@ import {
 } from "@/lib/subscription-tier";
 import { normalizeDueDateForStorage } from "@/lib/expense-due-date";
 import { dueMonthForStorage, normalizeBillingPeriod } from "@/lib/shared/billing-period";
+import { billMonthAmount, parseActualAmount } from "@/lib/shared/bill-amount";
 import type { BillingPeriod } from "@/lib/constants/bills";
 import { getCurrentPaidMonth, shiftPaidMonth } from "@/lib/paid-month";
 import { TRANSPORT_EXPENSE_CATEGORY_ID, DEFAULT_EXPENSE_CATEGORY_ID } from "@/lib/constants/expense-categories";
@@ -22,8 +23,10 @@ import { BILL_CARRY_OVER_ERRORS, BILL_CARRY_OVER_NOTE_MAX_LENGTH } from "@/lib/c
 import { roundMoney, type BillCarryIn, type BillCarryOut } from "@/lib/planned-expenses/carry-over";
 import {
   getAccountAvailableBalance,
+  loadBillActualAmount,
   loadBillCarryState,
   markBillPaidAs,
+  saveBillActualAmount,
   unmarkBillPaidAs,
   type ToggleBillPaymentResult,
 } from "@/lib/bills/payments";
@@ -83,9 +86,26 @@ function resolveBillVehicleFields(
   return { vehicle_id: vid, vehicle_category: raw };
 }
 
+/** One month's actual amount from a form: the month, and the amount or null to clear it. */
+export type BillActualAmountInput = { month: string; amount: number | null };
+
+/** This month's actual amounts by bill id, from `bill_actual_amounts` rows. */
+function actualAmountsById(rows: { bill_id: unknown; amount: unknown }[] | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of rows ?? []) {
+    const amount = parseActualAmount(row.amount);
+    if (amount != null) out[String(row.bill_id)] = amount;
+  }
+  return out;
+}
+
 export type BillRow = {
   id: string;
   category_id: string;
+  /**
+   * The bill's original amount: what it asks for in any month without an actual
+   * amount of its own (see `BillsData.actualAmountByBillId`).
+   */
   amount: number;
   note?: string | null;
   notes?: string | null;
@@ -138,6 +158,11 @@ export type BillsData = {
   carriedOutByBillId: Record<string, BillCarryOut>;
   /** Balances carried into this month from last month, by bill id, on top of the bill's amount. */
   carriedInByBillId: Record<string, BillCarryIn>;
+  /**
+   * This month's actual amounts, by bill id. A bill with one asks for it this month
+   * instead of its original `amount` (see `billAmountDue`). Missing key => the original.
+   */
+  actualAmountByBillId: Record<string, number>;
   netTakeHome: number;
   isSubscriber: boolean;
   subscriptionTier: SubscriptionTierId;
@@ -177,6 +202,7 @@ export async function loadBillsData(paidMonth?: string): Promise<BillsData | nul
     { data: lockLogs },
     { data: skipRows },
     { data: carryRows },
+    { data: actualRows },
   ] = await Promise.all([
     supabase
       .from("bills")
@@ -211,6 +237,11 @@ export async function loadBillsData(paidMonth?: string): Promise<BillsData | nul
       .select("bill_id, from_month, to_month, amount, note")
       .eq("profile_id", profile.id)
       .or(`from_month.eq.${month},to_month.eq.${month}`),
+    supabase
+      .from("bill_actual_amounts")
+      .select("bill_id, amount")
+      .eq("profile_id", profile.id)
+      .eq("month", month),
   ]);
 
   const carriedOutByBillId: Record<string, BillCarryOut> = {};
@@ -306,6 +337,7 @@ export async function loadBillsData(paidMonth?: string): Promise<BillsData | nul
     skippedBillIds: (skipRows ?? []).map((r) => String(r.bill_id)),
     carriedOutByBillId,
     carriedInByBillId,
+    actualAmountByBillId: actualAmountsById(actualRows),
     netTakeHome,
     isSubscriber: hasProAccess,
     subscriptionTier: tier,
@@ -320,6 +352,8 @@ export type SharedBillsData = {
   paidMonth: string;
   paidBillIds: string[];
   paymentAmountByBillId: Record<string, number>;
+  /** This month's actual amounts, by bill id (see `BillsData.actualAmountByBillId`). */
+  actualAmountByBillId: Record<string, number>;
   grantorUserId: string;
 };
 
@@ -350,7 +384,7 @@ export async function loadSharedBillsData(
 
   const month = paidMonth && /^\d{4}-\d{2}$/.test(paidMonth) ? paidMonth : getCurrentPaidMonth();
 
-  const [{ data: billsRaw }, { data: paymentRows }] = await Promise.all([
+  const [{ data: billsRaw }, { data: paymentRows }, { data: actualRows }] = await Promise.all([
     supabase
       .from("bills")
       .select("id, category_id, amount, billing_period, due_month, note, notes, due_date, end_date, account_id, is_auto_debit, created_at, updated_at")
@@ -361,6 +395,11 @@ export async function loadSharedBillsData(
       .select("bill_id, amount_paid, status")
       .eq("profile_id", grantorProfile.id)
       .eq("paid_month", month),
+    supabase
+      .from("bill_actual_amounts")
+      .select("bill_id, amount")
+      .eq("profile_id", grantorProfile.id)
+      .eq("month", month),
   ]);
 
   const paidRows = (paymentRows ?? []).filter((r) => (r.status ?? "paid") === "paid");
@@ -386,6 +425,7 @@ export async function loadSharedBillsData(
     paymentAmountByBillId: Object.fromEntries(
       paidRows.map((r) => [String(r.bill_id), Number(r.amount_paid ?? 0)]),
     ),
+    actualAmountByBillId: actualAmountsById(actualRows),
     grantorUserId,
   };
 }
@@ -420,7 +460,7 @@ export async function granteeSharedToggleBillPayment(
 
   const srClient = createServiceRoleClient();
 
-  const [{ data: existing }, carry] = await Promise.all([
+  const [{ data: existing }, carry, actualAmount] = await Promise.all([
     srClient
       .from("bill_payments")
       .select("id, status")
@@ -429,6 +469,7 @@ export async function granteeSharedToggleBillPayment(
       .eq("paid_month", paidMonth)
       .maybeSingle(),
     loadBillCarryState(srClient, grantorProfile.id, billId, paidMonth),
+    loadBillActualAmount(srClient, grantorProfile.id, billId, paidMonth),
   ]);
   // A month carried over is locked for the owner too; the grantee can't reopen it.
   if (carry.carriedOut) return { error: BILL_CARRY_OVER_ERRORS.carried_over };
@@ -459,8 +500,8 @@ export async function granteeSharedToggleBillPayment(
         bill_id: billId,
         profile_id: grantorProfile.id,
         paid_month: paidMonth,
-        // Full payment includes anything carried into this month.
-        amount_paid: roundMoney(Number(bill.amount) + carry.carriedIn),
+        // Full payment: the month's actual amount (or the bill's own), plus anything carried in.
+        amount_paid: roundMoney(billMonthAmount(bill.amount, actualAmount) + carry.carriedIn),
         status: "paid",
         failure_reason: null,
       },
@@ -495,6 +536,59 @@ export async function markBillPaid(
   if (!user) return { error: "not_authenticated" };
   const res = await markBillPaidAs(supabase, user.id, billId, paidMonth, amount);
   if (!res.error) revalidateBillPaymentPaths();
+  return res;
+}
+
+/**
+ * Mark a bill paid at what it actually came to this month. `actualAmount` is saved as
+ * `paidMonth`'s actual amount, so that month asks for it instead of the bill's own
+ * amount (other months are untouched), and the month is then paid in full at it (plus
+ * anything carried in) by the same `markBillPaidAs` as Mark paid. If the payment is
+ * refused (a short account, a carried-over month), the month's previous actual amount
+ * is put back.
+ */
+export async function markBillPaidWithActualAmount(
+  billId: string,
+  paidMonth: string,
+  actualAmount: number,
+): Promise<ToggleBillPaymentResult> {
+  if (!/^\d{4}-\d{2}$/.test(paidMonth)) return { error: "invalid_month" };
+  const actual = parseActualAmount(actualAmount);
+  if (actual == null) return { error: "invalid_amount" };
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "not_authenticated" };
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("user_id", user.id)
+    .single();
+  if (!profile) return { error: "no_profile" };
+
+  const [{ data: bill }, previousActual] = await Promise.all([
+    supabase
+      .from("bills")
+      .select("id")
+      .eq("id", billId)
+      .eq("profile_id", profile.id)
+      .maybeSingle(),
+    loadBillActualAmount(supabase, profile.id, billId, paidMonth),
+  ]);
+  if (!bill) return { error: "bill_not_found" };
+
+  const saved = await saveBillActualAmount(supabase, profile.id, billId, paidMonth, actual);
+  if (saved.error) return { error: saved.error };
+
+  const res = await markBillPaidAs(supabase, user.id, billId, paidMonth);
+  if (res.error) {
+    await saveBillActualAmount(supabase, profile.id, billId, paidMonth, previousActual);
+    return res;
+  }
+
+  revalidateBillPaymentPaths();
+  revalidatePath(`/dashboard/bills/${billId}`);
   return res;
 }
 
@@ -929,7 +1023,7 @@ export async function carryOverBill(
     .single();
   if (!profile) return { error: "no_profile" };
 
-  const [{ data: bill }, carry, { data: payment }, { data: nextMonthCarry }] = await Promise.all([
+  const [{ data: bill }, carry, { data: payment }, { data: nextMonthCarry }, actualAmount] = await Promise.all([
     supabase
       .from("bills")
       .select("id, amount, billing_period, end_date")
@@ -951,6 +1045,7 @@ export async function carryOverBill(
       .eq("profile_id", profile.id)
       .eq("from_month", toMonth)
       .maybeSingle(),
+    loadBillActualAmount(supabase, profile.id, billId, month),
   ]);
   if (!bill) return { error: "bill_not_found" };
   if ((bill.billing_period ?? "monthly") !== "monthly") return { error: "monthly_only" };
@@ -965,7 +1060,8 @@ export async function carryOverBill(
   // A failed auto-debit row holds 0 and counts as nothing paid.
   const amountPaid =
     payment && (payment.status ?? "paid") === "paid" ? Number(payment.amount_paid ?? 0) : 0;
-  const outstanding = roundMoney(Number(bill.amount) + carry.carriedIn - amountPaid);
+  // What the month asked for: its actual amount when it has one, otherwise the bill's own.
+  const outstanding = roundMoney(billMonthAmount(bill.amount, actualAmount) + carry.carriedIn - amountPaid);
   if (outstanding <= 0) return { error: "nothing_to_carry" };
 
   const { error } = await supabase.from("bill_carryovers").insert({
@@ -1042,6 +1138,8 @@ export async function addBill(
   vehicleId?: string | null,
   vehicleCategory?: string | null,
   isAutoDebit = false,
+  /** An actual amount for one month (the month the form was opened in); omitted or null amount for none. */
+  actual?: BillActualAmountInput,
 ): Promise<{ error?: string }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -1092,7 +1190,7 @@ export async function addBill(
     // If lockedId exists: reminder blocked — slot permanently taken by another bill
   }
 
-  const { error } = await supabase.from("bills").insert({
+  const { data: inserted, error } = await supabase.from("bills").insert({
     profile_id: profile.id,
     category_id: resolvedCategoryId,
     amount,
@@ -1111,9 +1209,19 @@ export async function addBill(
     // unexplainable. Nothing pre-existed, and a surprise debit after switching to Full
     // cashflow is worse than an ignored checkbox.
     is_auto_debit: autoDebitEditable && isAutoDebit,
-  });
+  }).select("id").single();
 
-  if (error) return { error: error.message };
+  if (error || !inserted) return { error: error?.message ?? "could_not_add_bill" };
+
+  if (actual && parseActualAmount(actual.amount) != null) {
+    const saved = await saveBillActualAmount(supabase, profile.id, String(inserted.id), actual.month, actual.amount);
+    if (saved.error) {
+      // Take the bill back out, so trying again does not add it twice.
+      await supabase.from("bills").delete().eq("id", inserted.id).eq("profile_id", profile.id);
+      return { error: saved.error };
+    }
+  }
+
   revalidatePath("/dashboard/bills");
   revalidatePath("/dashboard/fuel");
   revalidatePath("/dashboard/vehicles");
@@ -1136,6 +1244,11 @@ export async function updateBill(
   vehicleId?: string | null,
   vehicleCategory?: string | null,
   isAutoDebit = false,
+  /**
+   * One month's actual amount (the month the form was opened in): an amount to set,
+   * null to clear it, or omitted to leave that month as it is.
+   */
+  actual?: BillActualAmountInput,
 ): Promise<{ error?: string }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -1215,6 +1328,12 @@ export async function updateBill(
     .eq("profile_id", profile.id);
 
   if (error) return { error: error.message };
+
+  if (actual) {
+    const saved = await saveBillActualAmount(supabase, profile.id, billId, actual.month, actual.amount);
+    if (saved.error) return { error: saved.error };
+  }
+
   revalidatePath("/dashboard/bills");
   revalidatePath("/dashboard/fuel");
   revalidatePath("/dashboard/vehicles");
@@ -1314,22 +1433,30 @@ export type BillCarryOverHistoryRow = {
   note: string | null;
 };
 
-/** Load full payment history for one bill, newest paid_month first, with its carry-overs. */
-export async function loadBillPaymentsHistory(
-  billId: string,
-): Promise<{ history: BillPaymentHistoryRow[]; carryOvers: BillCarryOverHistoryRow[] }> {
+/** A month with an actual amount of its own: it asked for `amount` instead of the bill's. */
+export type BillActualAmountHistoryRow = { month: string; amount: number };
+
+export type BillPaymentsHistory = {
+  history: BillPaymentHistoryRow[];
+  carryOvers: BillCarryOverHistoryRow[];
+  actualAmounts: BillActualAmountHistoryRow[];
+};
+
+/** Load full payment history for one bill, newest paid_month first, with its carry-overs and actual amounts. */
+export async function loadBillPaymentsHistory(billId: string): Promise<BillPaymentsHistory> {
+  const empty: BillPaymentsHistory = { history: [], carryOvers: [], actualAmounts: [] };
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { history: [], carryOvers: [] };
+  if (!user) return empty;
 
   const { data: profile } = await supabase
     .from("profiles")
     .select("id")
     .eq("user_id", user.id)
     .single();
-  if (!profile) return { history: [], carryOvers: [] };
+  if (!profile) return empty;
 
-  const [{ data: payments }, { data: carryRows }] = await Promise.all([
+  const [{ data: payments }, { data: carryRows }, { data: actualRows }] = await Promise.all([
     supabase
       .from("bill_payments")
       .select("id, paid_month, paid_at, amount_paid, status, failure_reason")
@@ -1343,7 +1470,18 @@ export async function loadBillPaymentsHistory(
       .eq("bill_id", billId)
       .eq("profile_id", profile.id)
       .order("from_month", { ascending: false }),
+    supabase
+      .from("bill_actual_amounts")
+      .select("month, amount")
+      .eq("bill_id", billId)
+      .eq("profile_id", profile.id)
+      .order("month", { ascending: false }),
   ]);
+
+  const actualAmounts: BillActualAmountHistoryRow[] = (actualRows ?? []).map((r) => ({
+    month: String(r.month),
+    amount: Number(r.amount ?? 0),
+  }));
 
   const carryOvers: BillCarryOverHistoryRow[] = (carryRows ?? []).map((r) => ({
     from_month: String(r.from_month),
@@ -1353,7 +1491,7 @@ export async function loadBillPaymentsHistory(
   }));
 
   const paymentRows = payments ?? [];
-  if (paymentRows.length === 0) return { history: [], carryOvers };
+  if (paymentRows.length === 0) return { history: [], carryOvers, actualAmounts };
 
   // Join in account info (alias/color) via the linked account_transaction row,
   // so the history can show which account each payment was debited from.
@@ -1376,6 +1514,7 @@ export async function loadBillPaymentsHistory(
 
   return {
     carryOvers,
+    actualAmounts,
     history: paymentRows.map((p) => {
       const tx = txByPaymentId.get(String(p.id));
       const status = (p.status as string | null) === "failed" ? "failed" : "paid";

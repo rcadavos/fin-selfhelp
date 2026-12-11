@@ -7,6 +7,7 @@ import {
   Car,
   Pencil,
   Receipt,
+  ReceiptText,
   Repeat,
   Tag,
   Wallet,
@@ -39,6 +40,8 @@ export function BillDetailsCard({
   vehicle,
   vehicleColor,
   autoDebitRuns,
+  actualAmount,
+  monthLabel,
   currency,
   onEdit,
   className,
@@ -52,12 +55,20 @@ export function BillDetailsCard({
   vehicleColor: string | null;
   /** Auto-debit is on for the bill and the app mode lets it run. */
   autoDebitRuns: boolean;
+  /** This month's actual amount, or null when the month uses the bill's amount. */
+  actualAmount: number | null;
+  /** The month `actualAmount` is for, e.g. "December 2026". */
+  monthLabel: string;
   currency: string;
   onEdit: () => void;
   className?: string;
 }) {
   const rows: { label: string; icon: LucideIcon; value: React.ReactNode }[] = [
     { label: "Amount", icon: Receipt, value: <Amount value={bill.amount} currency={currency} /> },
+    // This month asks for its own actual amount instead of the bill's.
+    ...(actualAmount != null
+      ? [{ label: `Actual • ${monthLabel}`, icon: ReceiptText, value: <Amount value={actualAmount} currency={currency} /> }]
+      : []),
     { label: "Category", icon: Tag, value: categoryLabel },
     { label: "Repeats", icon: Repeat, value: BILLING_PERIOD_LABELS[bill.billing_period] },
     { label: "Due", icon: CalendarClock, value: billDueLabel(bill) },

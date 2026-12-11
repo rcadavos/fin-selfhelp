@@ -30,6 +30,7 @@ import { categoriesQueryOptions } from "@/lib/query/categories";
 import { subscriptionCapabilitiesQueryOptions } from "@/lib/query/subscription-user";
 import { getDueDayOfMonthFromYmd } from "@/lib/expense-due-date";
 import { billingPeriodUsesDueMonth, semiannualDueMonths0 } from "@/lib/shared/billing-period";
+import { parseActualAmount } from "@/lib/shared/bill-amount";
 import {
   BILLING_PERIODS,
   BILLING_PERIOD_LABELS,
@@ -57,7 +58,13 @@ function ordinal(n: number): string {
 export type BillFormState = {
   categoryId: string;
   note: string;
+  /** The original amount. */
   amount: string;
+  /**
+   * The actual amount for the month the form was opened in; empty for none. That month
+   * asks for it instead of `amount`; every other month keeps `amount`.
+   */
+  actualAmount: string;
   dueDate: string;
   endDate: string;
   billingPeriod: BillingPeriod;
@@ -75,6 +82,7 @@ export const EMPTY_BILL_FORM: BillFormState = {
   categoryId: "",
   note: "",
   amount: "",
+  actualAmount: "",
   dueDate: "",
   endDate: "",
   billingPeriod: "monthly",
@@ -87,12 +95,14 @@ export const EMPTY_BILL_FORM: BillFormState = {
   notes: "",
 };
 
-export function billToForm(bill: BillRow): BillFormState {
+/** The form for an existing bill. `actualAmount` is the open month's actual amount, if it has one. */
+export function billToForm(bill: BillRow, actualAmount?: number | null): BillFormState {
   const day = getDueDayOfMonthFromYmd(bill.due_date);
   return {
     categoryId: bill.category_id,
     note: bill.note ?? "",
     amount: String(bill.amount),
+    actualAmount: actualAmount != null ? String(actualAmount) : "",
     dueDate: day ? String(day) : "15",
     endDate: bill.end_date ?? "",
     billingPeriod: bill.billing_period,
@@ -108,6 +118,11 @@ export function billToForm(bill: BillRow): BillFormState {
     autoDebit: bill.is_auto_debit,
     notes: bill.notes ?? "",
   };
+}
+
+/** The month's actual amount to send with a form submission: a positive number, or null when the field is empty. */
+export function actualAmountToPersist(form: BillFormState): number | null {
+  return parseActualAmount(form.actualAmount.trim());
 }
 
 /** The due month to send with a form submission: only yearly and semi-annual bills have one. */
@@ -152,6 +167,7 @@ export function PlannedExpenseFormDialog({
   vehicles,
   freeReminderUsed,
   lockedFreeReminderBillId,
+  actualMonthLabel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -164,6 +180,8 @@ export function PlannedExpenseFormDialog({
   vehicles: VehicleRow[];
   freeReminderUsed: number;
   lockedFreeReminderBillId?: string;
+  /** The month the actual amount field sets, e.g. "December 2026". */
+  actualMonthLabel: string;
 }) {
   const { data: dbCategories } = useSuspenseQuery(categoriesQueryOptions());
   const { data: capabilities } = useSuspenseQuery(subscriptionCapabilitiesQueryOptions());
@@ -199,10 +217,14 @@ export function PlannedExpenseFormDialog({
     Boolean(form.vehicleId) &&
     vehicles.length > 0;
   const hasVehicleCategoryWhenNeeded = !needsVehicleCategory || Boolean(form.vehicleCategory);
+  // Optional, but when filled in it must be a real amount: a typo should not silently clear it.
+  const actualText = form.actualAmount.trim();
+  const actualValid = !actualText || parseActualAmount(actualText) != null;
   const isValid =
     form.note.trim() &&
     !isNaN(amountNum) &&
     amountNum > 0 &&
+    actualValid &&
     form.dueDate &&
     hasVehicleCategoryWhenNeeded;
 
@@ -212,7 +234,7 @@ export function PlannedExpenseFormDialog({
           <DialogTitle>{editingBillId ? "Edit Bill" : "Add Bill"}</DialogTitle>
           {editingBillId && initial && (
             <p className="text-xs text-muted-foreground">
-              {initial.note || "—"} · {formatCurrency(parseFloat(initial.amount) || 0)}
+              {initial.note || "—"} · {formatCurrency(parseFloat(initial.actualAmount) || parseFloat(initial.amount) || 0)}
             </p>
           )}
         </DialogHeader>
@@ -278,14 +300,33 @@ export function PlannedExpenseFormDialog({
             </Select>
           </div>
 
-          {/* Amount */}
+          {/* Amount — the original, and this month's actual amount that overrides it */}
           <div className="grid gap-1.5">
-            <Label>Amount</Label>
+            <Label htmlFor="bill-amount">Original amount</Label>
             <AmountInput
+              id="bill-amount"
               placeholder="0.00"
               value={form.amount}
               onChange={(v) => set("amount", v)}
             />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="bill-actual-amount">
+              Adjusted/Actual amount paid for {actualMonthLabel}{" "}
+              <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
+            <AmountInput
+              id="bill-actual-amount"
+              placeholder="Same as original"
+              value={form.actualAmount}
+              onChange={(v) => set("actualAmount", v)}
+            />
+            <p className={cn("text-[11px]", actualValid ? "text-muted-foreground" : "text-destructive")}>
+              {actualValid
+                ? `Only for ${actualMonthLabel}: your dashboards and Mark Paid use it instead of the original amount that month. Other months keep the original.`
+                : "Enter an amount above zero, or leave it empty."}
+            </p>
           </div>
 
           {/* Vehicle + vehicle category — Transport & Commute only */}

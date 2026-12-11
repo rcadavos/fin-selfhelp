@@ -6,6 +6,7 @@ import {
   normalizeBillingPeriod,
   type BillingPeriod,
 } from "@shared/billing-period";
+import { billMonthAmount } from "@shared/bill-amount";
 import { DEFAULT_NUMBER_FORMAT_PREFS, roundToCents } from "@shared/number-format";
 
 import { getProfileId } from "@/lib/api/profile";
@@ -50,7 +51,7 @@ export type BillMonthItem = {
   bill: Bill;
   /** Its due date inside the month, or null when it is not due that month. */
   due: Date | null;
-  /** Its amount plus anything carried in from the month before. */
+  /** Its amount (the month's actual amount when set on the web) plus anything carried in from the month before. */
   amountDue: number;
   amountPaid: number;
   /** The month this one's balance was carried to; the bill is skipped this month. */
@@ -83,7 +84,7 @@ export async function loadBillsMonth(month: string): Promise<BillsMonth> {
   const profileId = await getProfileId();
   if (!profileId) return { month, currency: DEFAULT_NUMBER_FORMAT_PREFS.currency, items: [] };
 
-  const [bills, payments, carries, profile] = await Promise.all([
+  const [bills, payments, carries, actuals, profile] = await Promise.all([
     supabase.from("bills").select(BILL_SELECT).eq("profile_id", profileId).order("created_at", { ascending: true }),
     supabase
       .from("bill_payments")
@@ -96,11 +97,14 @@ export async function loadBillsMonth(month: string): Promise<BillsMonth> {
       .select("bill_id, from_month, to_month, amount")
       .eq("profile_id", profileId)
       .or(`from_month.eq.${month},to_month.eq.${month}`),
+    // A month can have its own actual amount, set on the web; it replaces the bill's amount that month.
+    supabase.from("bill_actual_amounts").select("bill_id, amount").eq("profile_id", profileId).eq("month", month),
     supabase.from("profiles").select("user_preferences").eq("id", profileId).maybeSingle(),
   ]);
   if (bills.error) throw new Error(bills.error.message);
   if (payments.error) throw new Error(payments.error.message);
   if (carries.error) throw new Error(carries.error.message);
+  if (actuals.error) throw new Error(actuals.error.message);
 
   const paidById = new Map<string, number>();
   const failedIds = new Set<string>();
@@ -118,6 +122,9 @@ export async function loadBillsMonth(month: string): Promise<BillsMonth> {
     if (c.from_month === month) carriedToById.set(id, String(c.to_month));
   }
 
+  const actualById = new Map<string, number>();
+  for (const a of actuals.data ?? []) actualById.set(String(a.bill_id), Number(a.amount ?? 0));
+
   const items = (bills.data ?? [])
     .map(mapBill)
     .filter((bill) => isBillDueInPaidMonth(bill, month) || paidById.has(bill.id) || failedIds.has(bill.id))
@@ -125,7 +132,9 @@ export async function loadBillsMonth(month: string): Promise<BillsMonth> {
       (bill): BillMonthItem => ({
         bill,
         due: billDueDateInMonth(bill, month),
-        amountDue: roundToCents(bill.amount + (carriedInById.get(bill.id) ?? 0)),
+        amountDue: roundToCents(
+          billMonthAmount(bill.amount, actualById.get(bill.id)) + (carriedInById.get(bill.id) ?? 0),
+        ),
         amountPaid: paidById.get(bill.id) ?? 0,
         carriedTo: carriedToById.get(bill.id) ?? null,
         failed: failedIds.has(bill.id),

@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import {
   PlannedExpenseFormDialog,
   billToForm,
+  actualAmountToPersist,
   dueMonthToPersist,
   reminderDaysToPersist,
   type BillFormState,
@@ -114,6 +115,7 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
   const [pastError, setPastError] = useState<string | null>(null);
 
   const paidMonth = getCurrentPaidMonth();
+  const monthLabel = `${paidMonthName(paidMonth)} ${paidMonth.slice(0, 4)}`;
   // Memoized so React Compiler treats it as frozen: it is handed on to canCarryOverBill.
   const nextMonth = useMemo(() => shiftPaidMonth(paidMonth, 1), [paidMonth]);
   const nextMonthName = nextMonth ? paidMonthName(nextMonth) : null;
@@ -135,22 +137,28 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
         failedBillIds: new Set(billsData?.failedBillIds ?? []),
         carriedInByBillId: billsData?.carriedInByBillId,
         carriedOutByBillId: billsData?.carriedOutByBillId,
+        actualAmountByBillId: billsData?.actualAmountByBillId,
         paidMonth,
       })[0],
     [bill, billsData, paidMonth],
   );
+  /** Months with an actual amount of their own, YYYY-MM to amount. */
+  const actualByMonth = useMemo(
+    () => Object.fromEntries(historyData.actualAmounts.map((a) => [a.month, a.amount])),
+    [historyData.actualAmounts],
+  );
   const history = useMemo(
-    () => buildBillHistoryMonths(historyData.history, historyData.carryOvers, bill.amount),
-    [historyData, bill.amount],
+    () => buildBillHistoryMonths(historyData.history, historyData.carryOvers, bill.amount, actualByMonth),
+    [historyData, bill.amount, actualByMonth],
   );
   const record = useMemo(
-    () => buildBillRecord(bill, history, paidMonth, BILL_RECORD_MONTHS),
-    [bill, history, paidMonth],
+    () => buildBillRecord(bill, history, paidMonth, BILL_RECORD_MONTHS, actualByMonth),
+    [bill, history, paidMonth, actualByMonth],
   );
   const summary = useMemo(() => summariseBillHistory(history, record, paidMonth), [history, record, paidMonth]);
   const pastMonths = useMemo(
-    () => pastPaymentMonths(bill, history, historyData.carryOvers, paidMonth, BILL_PAST_PAYMENT_MONTHS),
-    [bill, history, historyData.carryOvers, paidMonth],
+    () => pastPaymentMonths(bill, history, historyData.carryOvers, paidMonth, BILL_PAST_PAYMENT_MONTHS, actualByMonth),
+    [bill, history, historyData.carryOvers, paidMonth, actualByMonth],
   );
   const thisMonthPayment = historyData.history.find((p) => p.paid_month === paidMonth) ?? null;
 
@@ -315,6 +323,7 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
         form.vehicleId || null,
         form.vehicleCategory || null,
         form.autoDebit,
+        { month: paidMonth, amount: actualAmountToPersist(form) },
       );
       if (res.error) {
         setPanelError({ message: res.error, showAccountsLink: false });
@@ -410,7 +419,7 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
         <div className="min-w-0 space-y-4">
           <BillMonthPanel
             row={row}
-            monthLabel={`${paidMonthName(paidMonth)} ${paidMonth.slice(0, 4)}`}
+            monthLabel={monthLabel}
             payment={thisMonthPayment}
             showAccount={accountsEnabled}
             currency={currency}
@@ -459,6 +468,8 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
             vehicle={vehicle}
             vehicleColor={vehicleColor}
             autoDebitRuns={autoDebitRuns}
+            actualAmount={row.actualAmount}
+            monthLabel={monthLabel}
             currency={currency}
             onEdit={() => setEditOpen(true)}
           />
@@ -474,13 +485,14 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
             setEditOpen(false);
             setDeleteOpen(true);
           }}
-          initial={billToForm(bill)}
+          initial={billToForm(bill, row.actualAmount)}
           editingBillId={bill.id}
           isPending={isPending}
           accounts={accounts}
           vehicles={vehicles}
           freeReminderUsed={freeReminderUsed}
           lockedFreeReminderBillId={billsData?.lockedFreeReminderBillId}
+          actualMonthLabel={monthLabel}
         />
       )}
 

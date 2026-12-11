@@ -95,6 +95,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
     ref={ref}
     className={cn(
       "relative flex cursor-pointer select-none items-center py-1.5 pl-8 pr-2 text-sm outline-none transition-colors duration-150 hover:bg-slate-200/90 hover:text-foreground focus:bg-slate-200/90 focus:text-foreground focus-visible:bg-slate-200/90 focus-visible:text-foreground data-[highlighted]:bg-slate-200/90 data-[highlighted]:text-foreground dark:hover:bg-zinc-700/90 dark:focus:bg-zinc-700/90 dark:focus-visible:bg-zinc-700/90 dark:data-[highlighted]:bg-zinc-700/90 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "max-sm:min-h-11 max-sm:text-base",
       className
     )}
     checked={checked}
@@ -118,6 +119,7 @@ const DropdownMenuRadioItem = React.forwardRef<
     ref={ref}
     className={cn(
       "relative flex cursor-pointer select-none items-center py-1.5 pl-8 pr-2 text-sm outline-none transition-colors duration-150 hover:bg-slate-200/90 hover:text-foreground focus:bg-slate-200/90 focus:text-foreground focus-visible:bg-slate-200/90 focus-visible:text-foreground data-[highlighted]:bg-slate-200/90 data-[highlighted]:text-foreground dark:hover:bg-zinc-700/90 dark:focus:bg-zinc-700/90 dark:focus-visible:bg-zinc-700/90 dark:data-[highlighted]:bg-zinc-700/90 data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "max-sm:min-h-11 max-sm:text-base",
       className
     )}
     {...props}

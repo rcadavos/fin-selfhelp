@@ -9,6 +9,58 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isFeatureEnabledInMode } from "@/lib/constants/app-mode";
 import { appModeFromPreferencesJson } from "@/lib/user-preferences";
 import { roundMoney } from "@/lib/planned-expenses/carry-over";
+import { billMonthAmount, parseActualAmount } from "@/lib/shared/bill-amount";
+
+/**
+ * A bill's actual amount for one month, or null when that month uses the bill's
+ * original amount. Takes any client, so the grantee path can pass the service-role one.
+ */
+export async function loadBillActualAmount(
+  supabase: SupabaseClient,
+  profileId: string,
+  billId: string,
+  month: string,
+): Promise<number | null> {
+  const { data } = await supabase
+    .from("bill_actual_amounts")
+    .select("amount")
+    .eq("bill_id", billId)
+    .eq("profile_id", profileId)
+    .eq("month", month)
+    .maybeSingle();
+  return parseActualAmount(data?.amount);
+}
+
+/**
+ * Sets a bill's actual amount for one month, or clears it with null so the month
+ * asks for the bill's original amount again. The caller has checked the bill is the
+ * profile's; RLS checks it again.
+ */
+export async function saveBillActualAmount(
+  supabase: SupabaseClient,
+  profileId: string,
+  billId: string,
+  month: string,
+  amount: number | null,
+): Promise<{ error?: string }> {
+  if (!/^\d{4}-\d{2}$/.test(month)) return { error: "invalid_month" };
+  const value = parseActualAmount(amount);
+  const { error } =
+    value == null
+      ? await supabase
+          .from("bill_actual_amounts")
+          .delete()
+          .eq("bill_id", billId)
+          .eq("profile_id", profileId)
+          .eq("month", month)
+      : await supabase
+          .from("bill_actual_amounts")
+          .upsert(
+            { bill_id: billId, profile_id: profileId, month, amount: roundMoney(value) },
+            { onConflict: "bill_id,month" },
+          );
+  return error ? { error: error.message } : {};
+}
 
 /**
  * A bill's carry-over state for one month: what was carried into it (added to the
@@ -108,7 +160,7 @@ export async function markBillPaidAs(
     "accounts",
   );
 
-  const [{ data: bill, error: billErr }, carry] = await Promise.all([
+  const [{ data: bill, error: billErr }, carry, actualAmount] = await Promise.all([
     supabase
       .from("bills")
       .select("id, amount, account_id, category_id, note")
@@ -116,11 +168,13 @@ export async function markBillPaidAs(
       .eq("profile_id", profile.id)
       .single(),
     loadBillCarryState(supabase, profile.id, billId, paidMonth),
+    loadBillActualAmount(supabase, profile.id, billId, paidMonth),
   ]);
   if (billErr || !bill) return { error: "bill_not_found" };
   if (carry.carriedOut) return { error: "carried_over" };
 
-  const billAmount = roundMoney(Number(bill.amount) + carry.carriedIn);
+  // The month's actual amount when it has one, otherwise the bill's original amount.
+  const billAmount = roundMoney(billMonthAmount(bill.amount, actualAmount) + carry.carriedIn);
   const newAmount = amount == null ? billAmount : Number(amount);
   if (!Number.isFinite(newAmount) || newAmount <= 0) return { error: "invalid_amount" };
 

@@ -25,7 +25,7 @@ export function ChoiceChip({ label, selected, onPress, accessibilityLabel, class
         className,
       )}
     >
-      <Text className={cn("text-sm font-medium", selected ? "text-primary" : "text-foreground")}>{label}</Text>
+      <Text className={cn("text-center text-base font-medium", selected ? "text-primary" : "text-foreground")}>{label}</Text>
     </Pressable>
   );
 }

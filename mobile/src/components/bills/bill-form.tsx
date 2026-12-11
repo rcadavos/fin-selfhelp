@@ -252,7 +252,8 @@ export function BillForm({ bill }: { bill?: Bill }) {
       {bill ? (
         <View className="gap-3 rounded-lg border border-border bg-card p-4">
           <Text className="text-sm text-muted-foreground">
-            Reminders, auto-debit, the linked account and part payments are set on the web.
+            Reminders, auto-debit, the linked account, part payments and a month&apos;s actual amount are set on
+            the web.
           </Text>
           <Button
             label="Open this bill on the web"

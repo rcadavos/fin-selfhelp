@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Bell, Car, Check, CheckCircle2, Forward, Lock, MoreHorizontal, Pencil, PiggyBank, RotateCcw, SkipForward, Trash2, TriangleAlert, Undo2, Zap } from "lucide-react";
+import { Bell, Car, Check, CheckCircle2, CircleDollarSign, Forward, Lock, MoreHorizontal, Pencil, PiggyBank, RotateCcw, SkipForward, Trash2, TriangleAlert, Undo2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -94,6 +94,7 @@ export function ExpenseRow({
   isPending,
   carryTargetLabel,
   onToggle,
+  onActualPaidClick,
   onPartialClick,
   onCarryOver,
   onUndoCarryOver,
@@ -123,6 +124,8 @@ export function ExpenseRow({
   /** Name of the month this bill can be carried over to ("December"), or null when it can't be. */
   carryTargetLabel: string | null;
   onToggle: () => void;
+  /** Mark paid at an actual amount, which becomes this month's actual amount for the bill. */
+  onActualPaidClick: () => void;
   onPartialClick: () => void;
   onCarryOver: () => void;
   onUndoCarryOver: () => void;
@@ -231,6 +234,8 @@ export function ExpenseRow({
               Auto
             </Stamp>
           )}
+          {/* This month asks for its own actual amount, not the bill's usual one. */}
+          {row.actualAmount !== null && <Stamp variant="muted">Actual</Stamp>}
           {isLockedFreeReminder && (
             <Stamp variant="due">
               <Lock className="size-2.5" aria-hidden />
@@ -401,6 +406,12 @@ export function ExpenseRow({
                 {isPaid ? <RotateCcw /> : <CheckCircle2 className="text-primary" />}
                 {isPaid ? "Mark Unpaid" : "Mark Paid"}
               </DropdownMenuItem>
+              {!isPaid && (
+                <DropdownMenuItem className={ACTION_ITEM} onClick={(e) => { e.stopPropagation(); onActualPaidClick(); }}>
+                  <CircleDollarSign className="text-primary" />
+                  Mark Paid with Actual Amt
+                </DropdownMenuItem>
+              )}
               {!isPaid && (
                 <DropdownMenuItem className={ACTION_ITEM} onClick={(e) => { e.stopPropagation(); onPartialClick(); }}>
                   <PiggyBank className="text-info" />
