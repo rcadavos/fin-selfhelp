@@ -4,6 +4,11 @@ export function monthKey(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 
+/** The `YYYY-MM` month a screen was opened for (a route param), or this month when it has none. */
+export function monthFromParam(raw: string | string[] | undefined): string {
+  return typeof raw === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : monthKey();
+}
+
 /** The month `delta` months after `ym` (negative goes back). */
 export function shiftMonth(ym: string, delta: number): string {
   const [y, m] = ym.split("-").map(Number);

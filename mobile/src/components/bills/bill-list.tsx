@@ -67,12 +67,14 @@ function BillListItem({
     .join(" • ");
   const amount =
     status === "partial" ? roundToCents(item.amountDue - item.amountPaid) : item.carriedTo ? item.amountPaid : item.amountDue;
+  // A month with an actual amount shows it, and the bill's original amount under it in brackets.
+  const original = item.actualAmount != null && !item.carriedTo ? formatCurrency(item.bill.amount, currency) : null;
 
   return (
     <View className={cn("gap-3 px-4 py-3.5", !last && "border-b border-border")}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.bill.name}, ${BILL_STATUS_LABELS[status]}, ${formatCurrency(amount, currency)}. ${meta}`}
+        accessibilityLabel={`${item.bill.name}, ${BILL_STATUS_LABELS[status]}, ${formatCurrency(amount, currency)}${original ? `, originally ${original}` : ""}. ${meta}`}
         accessibilityHint="Opens the bill to edit it"
         onPress={onOpen}
         className="flex-row items-start gap-3 active:opacity-70"
@@ -84,9 +86,16 @@ function BillListItem({
           <Text className="text-xs text-muted-foreground">{meta}</Text>
         </View>
         <View className="items-end gap-1.5">
-          <Text className="text-base font-semibold text-foreground" style={TABULAR}>
-            {formatCurrency(amount, currency)}
-          </Text>
+          <View className="items-end">
+            <Text className="text-base font-semibold text-foreground" style={TABULAR}>
+              {formatCurrency(amount, currency)}
+            </Text>
+            {original ? (
+              <Text className="text-xs text-muted-foreground" style={TABULAR}>
+                {`(${original})`}
+              </Text>
+            ) : null}
+          </View>
           {BILL_UNPILLED_STATUSES.includes(status) ? null : (
             <View className={cn("rounded-full px-2 py-0.5", pill.container)}>
               <Text className={cn("text-[11px] font-semibold", pill.label)}>{BILL_STATUS_LABELS[status]}</Text>

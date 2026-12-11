@@ -49,6 +49,7 @@ function HistoryRow({
   currency,
   showAccounts,
   isPending,
+  canUndoCarryOver,
   onEdit,
   onUndoCarryOver,
 }: {
@@ -58,6 +59,8 @@ function HistoryRow({
   currency: string;
   showAccounts: boolean;
   isPending: boolean;
+  /** False once the month the balance went to is paid in full: that payment covered it. */
+  canUndoCarryOver: boolean;
   onEdit: (entry: BillHistoryMonth) => void;
   onUndoCarryOver: (month: string) => void;
 }) {
@@ -132,22 +135,28 @@ function HistoryRow({
     </>
   );
 
-  // A carried month's payments are locked, so its only action is the undo.
+  // A carried month's payments are locked, so its only action is the undo, and
+  // it has none once the month the balance went to is paid in full.
   if (carryOut) {
     return (
       <li className="flex items-center gap-3 py-2.5 pl-3 pr-2">
         {body}
-        <button
-          type="button"
-          onClick={() => onUndoCarryOver(month)}
-          disabled={isPending}
-          aria-label={`Undo the ${monthLabel} carry-over`}
-          title={`Undo the ${monthLabel} carry-over`}
-          className="tap-target inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
-        >
-          <Undo2 className="size-3.5" aria-hidden />
-          <span className="hidden sm:inline">Undo</span>
-        </button>
+        {canUndoCarryOver ? (
+          <button
+            type="button"
+            onClick={() => onUndoCarryOver(month)}
+            disabled={isPending}
+            aria-label={`Undo the ${monthLabel} carry-over`}
+            title={`Undo the ${monthLabel} carry-over`}
+            className="tap-target inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+          >
+            <Undo2 className="size-3.5" aria-hidden />
+            <span className="hidden sm:inline">Undo</span>
+          </button>
+        ) : (
+          // Holds the chevron's place, so the amount lines up with the payments around it.
+          <span aria-hidden className="size-4 shrink-0" />
+        )}
       </li>
     );
   }
@@ -201,6 +210,9 @@ export function BillPaymentHistory({
   const shown = showAll ? months : months.slice(0, BILL_HISTORY_PREVIEW);
   const years = groupBillHistoryByYear(shown);
   const hasEditable = months.some((m) => m.payment && !m.carryOut);
+  // From every month, not just those shown: the month a balance went to may be folded away.
+  // A part payment there still leaves the carried balance open, so only "paid" counts.
+  const fullyPaidMonths = new Set(months.filter((m) => m.status === "paid").map((m) => m.month));
 
   return (
     <section aria-labelledby="bill-history-heading" className={cn("space-y-3", className)}>
@@ -268,6 +280,7 @@ export function BillPaymentHistory({
                     currency={currency}
                     showAccounts={showAccounts}
                     isPending={isPending}
+                    canUndoCarryOver={!entry.carryOut || !fullyPaidMonths.has(entry.carryOut.to_month)}
                     onEdit={onEdit}
                     onUndoCarryOver={onUndoCarryOver}
                   />

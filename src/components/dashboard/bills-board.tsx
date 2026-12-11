@@ -751,6 +751,9 @@ export function BillsBoard() {
         invalidate();
         // The month's actual amount shows in the bill's own history too.
         queryClient.invalidateQueries({ queryKey: queryKeys.billPaymentsHistory(editingBill.id) });
+        // A changed actual amount moves a fully paid month's payment, and the balance with it.
+        invalidateAccountQueries(queryClient);
+        queryClient.invalidateQueries({ queryKey: [...queryKeys.all, "expenses"] });
         invalidateVehicleQueriesIfTransportAffected(queryClient, form.categoryId);
       }
     });

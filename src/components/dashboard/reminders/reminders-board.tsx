@@ -244,7 +244,7 @@ function RemindersBoardContent({ todayYmd, nowMinutes }: { todayYmd: string; now
       <Sheet open={!!sheetItem} onOpenChange={(open) => !open && setSheetId(null)}>
         <SheetContent
           side="bottom"
-          className="max-h-[90dvh] overflow-y-auto rounded-t-[1.75rem] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-7"
+          className="max-h-[calc(var(--visual-viewport-height,100dvh)*0.9)] overflow-y-auto rounded-t-[1.75rem] px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-7"
         >
           <SheetTitle className="sr-only">{sheetItem?.name ?? "Reminder"}</SheetTitle>
           <SheetDescription className="sr-only">Change, snooze, finish or delete this reminder.</SheetDescription>

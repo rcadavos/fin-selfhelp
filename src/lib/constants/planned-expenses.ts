@@ -50,6 +50,8 @@ export const BILL_CARRY_OVER_ERRORS: Record<string, string> = {
   note_too_long: `Keep the note to ${BILL_CARRY_OVER_NOTE_MAX_LENGTH} characters or fewer.`,
   carried_again:
     "Next month's bill was carried over again, and that amount includes this one. Undo next month's carry-over first.",
+  next_month_paid:
+    "Next month's bill is already paid in full, and that payment covered this balance too, so the carry-over stays. Remove next month's payment first to undo it.",
   next_month_carried:
     "Next month's bill is already carried over, so this balance would be lost there. Undo next month's carry-over first.",
   carried_over:

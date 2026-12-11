@@ -161,6 +161,9 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
     [bill, history, historyData.carryOvers, paidMonth, actualByMonth],
   );
   const thisMonthPayment = historyData.history.find((p) => p.paid_month === paidMonth) ?? null;
+  // Once the month this one's balance went to is paid in full, that payment covered it and the carry-over stays.
+  const carriedIntoPaidMonth =
+    row.carryOut !== null && history.some((m) => m.month === row.carryOut?.toMonth && m.status === "paid");
 
   const cat = categories.find((c) => c.id === bill.category_id);
   const categoryLabel = cat?.label ?? "Uncategorized";
@@ -352,6 +355,9 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
       }));
       setEditOpen(false);
       void queryClient.invalidateQueries({ queryKey: [...queryKeys.all, "bills"] });
+      // A changed actual amount moves a fully paid month's payment, and the balance with it.
+      void invalidateAccountQueries(queryClient);
+      void queryClient.invalidateQueries({ queryKey: [...queryKeys.all, "expenses"] });
       void invalidateVehicleQueriesIfTransportAffected(queryClient, previousCategoryId, form.categoryId);
     });
   }
@@ -438,7 +444,9 @@ export function PlannedExpenseDetailBoard({ bill: initialBill }: { bill: BillRow
               setCarryError(null);
               setCarryOpen(true);
             }}
-            onUndoCarryOver={() => runPanelAction(() => undoBillCarryOver(bill.id, paidMonth))}
+            onUndoCarryOver={
+              carriedIntoPaidMonth ? undefined : () => runPanelAction(() => undoBillCarryOver(bill.id, paidMonth))
+            }
             onEditPayment={handleEditThisMonth}
             onMarkUnpaid={() => runPanelAction(() => unmarkBillPaid(bill.id, paidMonth))}
           />

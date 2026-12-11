@@ -36,6 +36,7 @@ export const WEB_API_ROUTES = {
   twoFactorSettingsConfirm: "/api/auth/two-factor/settings/confirm",
   billMarkPaid: "/api/bills/mark-paid",
   billMarkUnpaid: "/api/bills/mark-unpaid",
+  billActualAmount: "/api/bills/actual-amount",
 } as const;
 
 /**

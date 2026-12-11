@@ -98,7 +98,7 @@ function FixChip({ label, selected, onPress }: { label: string; selected: boolea
       )}
     >
       <CircleCheck color={selected ? colors.primary : colors["hairline-strong"]} size={18} />
-      <Text className={cn("flex-1 text-sm", selected ? "font-medium text-primary" : "text-foreground")}>{label}</Text>
+      <Text className={cn("flex-1 text-base", selected ? "font-medium text-primary" : "text-foreground")}>{label}</Text>
     </Pressable>
   );
 }

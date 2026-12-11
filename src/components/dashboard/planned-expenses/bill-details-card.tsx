@@ -7,7 +7,6 @@ import {
   Car,
   Pencil,
   Receipt,
-  ReceiptText,
   Repeat,
   Tag,
   Wallet,
@@ -20,7 +19,7 @@ import { reminderLabelFor } from "@/components/dashboard/planned-expenses/expens
 import { billDueLabel } from "@/lib/planned-expenses/bill-history";
 import { BILLING_PERIOD_LABELS } from "@/lib/constants/bills";
 import { labelForVehicleExpenseCategory } from "@/lib/constants/vehicle-categories";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import type { AccountRow } from "@/actions/accounts";
 import type { BillRow } from "@/actions/bills";
 import type { VehicleRow } from "@/actions/vehicles";
@@ -64,11 +63,22 @@ export function BillDetailsCard({
   className?: string;
 }) {
   const rows: { label: string; icon: LucideIcon; value: React.ReactNode }[] = [
-    { label: "Amount", icon: Receipt, value: <Amount value={bill.amount} currency={currency} /> },
-    // This month asks for its own actual amount instead of the bill's.
-    ...(actualAmount != null
-      ? [{ label: `Actual • ${monthLabel}`, icon: ReceiptText, value: <Amount value={actualAmount} currency={currency} /> }]
-      : []),
+    {
+      label: "Amount",
+      icon: Receipt,
+      value:
+        actualAmount != null ? (
+          // This month's actual amount, with the bill's original amount under it.
+          <span className="flex flex-col items-end" title={`Actual amount for ${monthLabel}`}>
+            <Amount value={actualAmount} currency={currency} />
+            <span className="font-mono text-[11px] font-normal text-muted-foreground">
+              ({formatCurrency(bill.amount, currency)})
+            </span>
+          </span>
+        ) : (
+          <Amount value={bill.amount} currency={currency} />
+        ),
+    },
     { label: "Category", icon: Tag, value: categoryLabel },
     { label: "Repeats", icon: Repeat, value: BILLING_PERIOD_LABELS[bill.billing_period] },
     { label: "Due", icon: CalendarClock, value: billDueLabel(bill) },

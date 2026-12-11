@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import type { TwoFactorSignInChallenge } from "@shared/two-factor";
 
@@ -75,9 +75,11 @@ export default function SignInScreen() {
     setNotice(null);
   };
 
+  // `padding` on Android too: the app draws edge to edge there, so the window no
+  // longer shrinks for the keyboard on its own.
   if (twoFactor) {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-background">
+      <KeyboardAvoidingView behavior="padding" className="flex-1 bg-background">
         <ScrollView contentContainerClassName="flex-grow justify-center px-6 py-12" keyboardShouldPersistTaps="handled">
           <View className="w-full max-w-sm gap-8 self-center">
             <BrandLockup />
@@ -95,7 +97,7 @@ export default function SignInScreen() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1 bg-background">
+    <KeyboardAvoidingView behavior="padding" className="flex-1 bg-background">
       <ScrollView contentContainerClassName="flex-grow justify-center px-6 py-12" keyboardShouldPersistTaps="handled">
         <View className="w-full max-w-sm gap-8 self-center">
           <BrandLockup />

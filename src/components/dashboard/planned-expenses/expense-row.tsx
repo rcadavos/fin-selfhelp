@@ -234,8 +234,6 @@ export function ExpenseRow({
               Auto
             </Stamp>
           )}
-          {/* This month asks for its own actual amount, not the bill's usual one. */}
-          {row.actualAmount !== null && <Stamp variant="muted">Actual</Stamp>}
           {isLockedFreeReminder && (
             <Stamp variant="due">
               <Lock className="size-2.5" aria-hidden />
@@ -374,6 +372,12 @@ export function ExpenseRow({
             <span className="block @2xl:inline">{formatCurrency(amountDue, currency)}</span>
           </p>
         )}
+        {row.actualAmount !== null && !carryOut && (
+          // The month's actual amount is the figure above; the bill's original amount sits under it.
+          <p className="whitespace-nowrap font-mono text-[10px] text-muted-foreground">
+            ({formatCurrency(bill.amount, currency)})
+          </p>
+        )}
         {amountTiming && (
           <p className={cn("font-mono text-[10px]", isLate ? "text-destructive" : "text-muted-foreground")}>
             {amountTiming}
@@ -409,7 +413,7 @@ export function ExpenseRow({
               {!isPaid && (
                 <DropdownMenuItem className={ACTION_ITEM} onClick={(e) => { e.stopPropagation(); onActualPaidClick(); }}>
                   <CircleDollarSign className="text-primary" />
-                  Mark Paid with Actual Amt
+                  Mark Paid w/ Actual Amt
                 </DropdownMenuItem>
               )}
               {!isPaid && (

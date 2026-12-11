@@ -27,6 +27,7 @@ import {
   loadBillCarryState,
   markBillPaidAs,
   saveBillActualAmount,
+  setBillActualAmountAs,
   unmarkBillPaidAs,
   type ToggleBillPaymentResult,
 } from "@/lib/bills/payments";
@@ -1082,7 +1083,8 @@ export async function carryOverBill(
 /**
  * Undo a carry-over out of `month`: the bill is due there again, and next month
  * goes back to its usual amount. Refused when next month was itself carried over,
- * because that later amount already includes this one.
+ * because that later amount already includes this one, and when next month is
+ * already paid in full, because that payment covered this balance too.
  */
 export async function undoBillCarryOver(billId: string, month: string): Promise<{ error?: string }> {
   if (!/^\d{4}-\d{2}$/.test(month)) return { error: "invalid_month" };
@@ -1100,21 +1102,45 @@ export async function undoBillCarryOver(billId: string, month: string): Promise<
 
   const { data: row } = await supabase
     .from("bill_carryovers")
-    .select("id, to_month")
+    .select("id, to_month, amount")
     .eq("bill_id", billId)
     .eq("profile_id", profile.id)
     .eq("from_month", month)
     .maybeSingle();
   if (!row) return {};
 
-  const { data: later } = await supabase
-    .from("bill_carryovers")
-    .select("id")
-    .eq("bill_id", billId)
-    .eq("profile_id", profile.id)
-    .eq("from_month", String(row.to_month))
-    .maybeSingle();
+  const toMonth = String(row.to_month);
+  const [{ data: later }, { data: bill }, { data: paidThere }, actualAmount] = await Promise.all([
+    supabase
+      .from("bill_carryovers")
+      .select("id")
+      .eq("bill_id", billId)
+      .eq("profile_id", profile.id)
+      .eq("from_month", toMonth)
+      .maybeSingle(),
+    supabase
+      .from("bills")
+      .select("amount")
+      .eq("id", billId)
+      .eq("profile_id", profile.id)
+      .maybeSingle(),
+    supabase
+      .from("bill_payments")
+      .select("amount_paid")
+      .eq("bill_id", billId)
+      .eq("profile_id", profile.id)
+      .eq("paid_month", toMonth)
+      .eq("status", "paid")
+      .maybeSingle(),
+    loadBillActualAmount(supabase, profile.id, billId, toMonth),
+  ]);
   if (later) return { error: "carried_again" };
+  // Paid in full there means the balance carried in was paid too. A part payment still
+  // leaves it open, so the carry-over can come back.
+  if (paidThere && bill) {
+    const dueThere = roundMoney(billMonthAmount(bill.amount, actualAmount) + Number(row.amount ?? 0));
+    if (Number(paidThere.amount_paid ?? 0) >= dueThere) return { error: "next_month_paid" };
+  }
 
   const { error } = await supabase.from("bill_carryovers").delete().eq("id", row.id);
   if (error) return { error: error.message };
@@ -1281,6 +1307,12 @@ export async function updateBill(
   const resolvedVehicle = resolveBillVehicleFields(resolvedCategoryId, vehicleId, vehicleCategory);
   if ("error" in resolvedVehicle) return { error: resolvedVehicle.error };
 
+  // A paid month's payment follows its actual amount, judged against what the month
+  // asked for before this save, so read the original amount before it changes.
+  const { data: before } = actual
+    ? await supabase.from("bills").select("amount").eq("id", billId).eq("profile_id", profile.id).maybeSingle()
+    : { data: null };
+
   let reminders: ReturnType<typeof normalizeReminderDaysBefore>;
   if (hasProAccess) {
     reminders = normalizeReminderDaysBefore(reminderDaysBefore);
@@ -1330,8 +1362,17 @@ export async function updateBill(
   if (error) return { error: error.message };
 
   if (actual) {
-    const saved = await saveBillActualAmount(supabase, profile.id, billId, actual.month, actual.amount);
+    const saved = await setBillActualAmountAs(
+      supabase,
+      user.id,
+      profile.id,
+      billId,
+      actual.month,
+      actual.amount,
+      before ? Number(before.amount) : undefined,
+    );
     if (saved.error) return { error: saved.error };
+    if (saved.paymentMoved) revalidateBillPaymentPaths();
   }
 
   revalidatePath("/dashboard/bills");

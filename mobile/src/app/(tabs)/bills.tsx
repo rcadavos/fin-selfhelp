@@ -58,8 +58,10 @@ function BillsContent({ month }: { month: string }) {
   const items = sortBillItems(data.items, today);
   const summary = summariseBills(data.items, today);
 
-  const addBill = () => router.push("/bills/new");
-  const openBill = (item: BillMonthItem) => router.push({ pathname: "/bills/[id]", params: { id: item.bill.id } });
+  // Both forms get the month on screen: an actual amount set there belongs to it.
+  const addBill = () => router.push({ pathname: "/bills/new", params: { month } });
+  const openBill = (item: BillMonthItem) =>
+    router.push({ pathname: "/bills/[id]", params: { id: item.bill.id, month } });
 
   return (
     <>

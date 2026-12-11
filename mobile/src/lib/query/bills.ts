@@ -1,6 +1,6 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
-import { loadBill, loadBillsMonth } from "@/lib/api/bills";
+import { loadBill, loadBillActualAmount, loadBillsMonth } from "@/lib/api/bills";
 import { queryKeys } from "@/lib/query/keys";
 
 export const billsMonthQueryOptions = (month: string) =>
@@ -13,6 +13,13 @@ export const billQueryOptions = (id: string) =>
   queryOptions({
     queryKey: queryKeys.bill(id),
     queryFn: () => loadBill(id),
+  });
+
+/** A bill's actual amount in one month, for its edit screen. */
+export const billActualAmountQueryOptions = (id: string, month: string) =>
+  queryOptions({
+    queryKey: queryKeys.billActualAmount(id, month),
+    queryFn: () => loadBillActualAmount(id, month),
   });
 
 /** Refetches every cached month of bills and every cached bill. */

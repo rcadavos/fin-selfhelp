@@ -46,7 +46,8 @@ export function FormPanel({ open, onOpenChange, children, className, mobileClass
         side="bottom"
         onOpenAutoFocus={onOpenAutoFocus}
         className={cn(
-          "flex flex-col p-0 rounded-t-3xl max-h-[90dvh] overflow-hidden",
+          // 90% of the screen, or of what the on-screen keyboard leaves of it.
+          "flex flex-col p-0 rounded-t-3xl max-h-[calc(var(--visual-viewport-height,100dvh)*0.9)] overflow-hidden",
           className,
           mobileClassName
         )}

@@ -12,7 +12,7 @@ import {
   semiannualDueMonths0,
   type BillingPeriod,
 } from "@shared/billing-period";
-import { ordinal } from "@shared/number-format";
+import { ordinal, roundToCents } from "@shared/number-format";
 
 import { ConfirmDialog } from "@/components/app/confirm-dialog";
 import { useSnackbar } from "@/components/app/snackbar-provider";
@@ -23,6 +23,7 @@ import { deleteBill, saveBill, type Bill } from "@/lib/api/bills";
 import { WEB_ROUTES } from "@/lib/constants/app";
 import { BILL_DUE_DAYS } from "@/lib/constants/bills";
 import { invalidateAfterBillChange } from "@/lib/query/bills";
+import { monthTitle } from "@/lib/utils/month";
 import { openWebPath } from "@/lib/utils/open-web";
 
 type BillFormState = {
@@ -32,11 +33,20 @@ type BillFormState = {
   /** Yearly: the month (1–12). Semi-annual: the first of its two months (1–6). */
   dueMonth: number;
   dueDay: number | null;
+  /** What the bill actually came to in the month the form was opened for. Empty keeps the original amount. */
+  actualAmount: string;
 };
 
-function formFromBill(bill: Bill | undefined): BillFormState {
+function formFromBill(bill: Bill | undefined, actualAmount: number | null): BillFormState {
   if (!bill) {
-    return { name: "", amount: "", billingPeriod: "monthly", dueMonth: new Date().getMonth() + 1, dueDay: null };
+    return {
+      name: "",
+      amount: "",
+      billingPeriod: "monthly",
+      dueMonth: new Date().getMonth() + 1,
+      dueDay: null,
+      actualAmount: "",
+    };
   }
   const day = Number(/^\d{4}-\d{2}-(\d{2})/.exec(bill.due_date)?.[1]);
   return {
@@ -48,7 +58,13 @@ function formFromBill(bill: Bill | undefined): BillFormState {
         ? semiannualDueMonths0(bill.due_month)[0] + 1
         : (bill.due_month ?? 1),
     dueDay: Number.isInteger(day) && day >= 1 && day <= 31 ? day : null,
+    actualAmount: actualAmount != null ? String(actualAmount) : "",
   };
+}
+
+/** A typed amount as a number, ignoring thousands separators. */
+function parseAmount(text: string): number {
+  return Number(text.replace(/,/g, "").trim());
 }
 
 const PERIOD_OPTIONS = BILLING_PERIODS.map((value) => ({ value, label: BILLING_PERIOD_LABELS[value] }));
@@ -76,25 +92,40 @@ function FieldLabel({ children, hint }: { children: string; hint?: string }) {
 }
 
 /**
- * Add a bill, or edit one: its name, amount, how often it repeats and when it is due.
+ * Add a bill, or edit one: its name, amount, how often it repeats and when it is due,
+ * plus what it actually came to in `month` (the month the Bills list was showing).
  * Reminders, the linked account and auto-debit are set on the web, and saving here
  * leaves them as they are.
  */
-export function BillForm({ bill }: { bill?: Bill }) {
+export function BillForm({
+  bill,
+  month,
+  actualAmount = null,
+}: {
+  bill?: Bill;
+  /** `YYYY-MM`: the month the actual amount belongs to. */
+  month: string;
+  /** The bill's actual amount in `month`, or null when it has none. */
+  actualAmount?: number | null;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { showSuccess } = useSnackbar();
-  const [form, setForm] = useState<BillFormState>(() => formFromBill(bill));
+  const [form, setForm] = useState<BillFormState>(() => formFromBill(bill, actualAmount));
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const amount = Number(form.amount.replace(/,/g, "").trim());
+  const amount = parseAmount(form.amount);
+  const actual = form.actualAmount.trim() ? parseAmount(form.actualAmount) : null;
+  const monthLabel = monthTitle(month);
   const problems = {
     name: form.name.trim() ? null : "Give the bill a name.",
     amount: Number.isFinite(amount) && amount > 0 ? null : "Enter an amount above zero.",
+    actualAmount:
+      actual === null || (Number.isFinite(actual) && actual > 0) ? null : "Enter an amount above zero, or leave it empty.",
     dueDay: form.dueDay ? null : "Pick the day it is due.",
   };
   const shown = (message: string | null) => (submitted ? message : null);
@@ -119,7 +150,10 @@ export function BillForm({ bill }: { bill?: Bill }) {
 
   async function handleSave() {
     setSubmitted(true);
-    if (problems.name || problems.amount || !form.dueDay) return;
+    if (problems.name || problems.amount || problems.actualAmount || !form.dueDay) return;
+    // Only a changed actual amount is sent, so an ordinary edit never touches the month's payment.
+    const actualChanged =
+      actual === null ? actualAmount !== null : actualAmount === null || roundToCents(actual) !== roundToCents(actualAmount);
     setSaving(true);
     setError(null);
     try {
@@ -132,6 +166,7 @@ export function BillForm({ bill }: { bill?: Bill }) {
           dueMonth: form.dueMonth,
         },
         bill?.id,
+        actualChanged ? { month, amount: actual } : undefined,
       );
       await invalidateAfterBillChange(queryClient);
       done();
@@ -176,7 +211,7 @@ export function BillForm({ bill }: { bill?: Bill }) {
 
       <View className="gap-1.5">
         <Input
-          label="Amount"
+          label="Original amount"
           placeholder="0.00"
           value={form.amount}
           onChangeText={(v) => set("amount", v)}
@@ -184,6 +219,21 @@ export function BillForm({ bill }: { bill?: Bill }) {
           inputMode="decimal"
         />
         <FieldError message={shown(problems.amount)} />
+      </View>
+
+      <View className="gap-1.5">
+        <Input
+          label={`Adjusted/Actual amount paid for ${monthLabel} (optional)`}
+          placeholder="Same as original"
+          value={form.actualAmount}
+          onChangeText={(v) => set("actualAmount", v)}
+          keyboardType="decimal-pad"
+          inputMode="decimal"
+        />
+        <Text className="text-xs text-muted-foreground">
+          {`Only for ${monthLabel}: your totals and Mark paid use it instead of the original amount that month. Other months keep the original.`}
+        </Text>
+        <FieldError message={shown(problems.actualAmount)} />
       </View>
 
       <View className="gap-2">
@@ -252,8 +302,7 @@ export function BillForm({ bill }: { bill?: Bill }) {
       {bill ? (
         <View className="gap-3 rounded-lg border border-border bg-card p-4">
           <Text className="text-sm text-muted-foreground">
-            Reminders, auto-debit, the linked account, part payments and a month&apos;s actual amount are set on
-            the web.
+            Reminders, auto-debit, the linked account and part payments are set on the web.
           </Text>
           <Button
             label="Open this bill on the web"

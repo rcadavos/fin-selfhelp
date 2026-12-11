@@ -90,7 +90,8 @@ export function BillMonthPanel({
   onMarkPaid: () => void;
   onPartialPayment: () => void;
   onCarryOver: () => void;
-  onUndoCarryOver: () => void;
+  /** Leave it out once the month the balance went to is paid in full: the carry-over then stays. */
+  onUndoCarryOver?: () => void;
   onEditPayment: () => void;
   onMarkUnpaid: () => void;
 }) {
@@ -214,13 +215,16 @@ export function BillMonthPanel({
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        {/* empty:hidden drops the gap when a carried month has no undo left. */}
+        <div className="mt-5 flex flex-wrap gap-2 empty:hidden">
           {isCarried ? (
-            // The month is locked while carried over: undoing is the only way back in.
-            <button type="button" onClick={onUndoCarryOver} disabled={isPending} className={OUTLINE_BUTTON}>
-              <Undo2 className="size-4" aria-hidden />
-              Undo carry-over
-            </button>
+            // The month is locked while carried over: undoing is the only way back in, until the month it went to is paid.
+            onUndoCarryOver && (
+              <button type="button" onClick={onUndoCarryOver} disabled={isPending} className={OUTLINE_BUTTON}>
+                <Undo2 className="size-4" aria-hidden />
+                Undo carry-over
+              </button>
+            )
           ) : isPaid ? (
             <>
               <button type="button" onClick={onEditPayment} disabled={isPending || !payment} className={OUTLINE_BUTTON}>

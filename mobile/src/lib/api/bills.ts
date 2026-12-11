@@ -6,7 +6,7 @@ import {
   normalizeBillingPeriod,
   type BillingPeriod,
 } from "@shared/billing-period";
-import { billMonthAmount } from "@shared/bill-amount";
+import { billMonthAmount, parseActualAmount } from "@shared/bill-amount";
 import { DEFAULT_NUMBER_FORMAT_PREFS, roundToCents } from "@shared/number-format";
 
 import { getProfileId } from "@/lib/api/profile";
@@ -51,8 +51,10 @@ export type BillMonthItem = {
   bill: Bill;
   /** Its due date inside the month, or null when it is not due that month. */
   due: Date | null;
-  /** Its amount (the month's actual amount when set on the web) plus anything carried in from the month before. */
+  /** Its amount (the month's actual amount, when it has one) plus anything carried in from the month before. */
   amountDue: number;
+  /** What the bill actually came to this month, in place of its original amount, or null when it has none. */
+  actualAmount: number | null;
   amountPaid: number;
   /** The month this one's balance was carried to; the bill is skipped this month. */
   carriedTo: string | null;
@@ -97,7 +99,7 @@ export async function loadBillsMonth(month: string): Promise<BillsMonth> {
       .select("bill_id, from_month, to_month, amount")
       .eq("profile_id", profileId)
       .or(`from_month.eq.${month},to_month.eq.${month}`),
-    // A month can have its own actual amount, set on the web; it replaces the bill's amount that month.
+    // A month can have its own actual amount; it replaces the bill's amount that month.
     supabase.from("bill_actual_amounts").select("bill_id, amount").eq("profile_id", profileId).eq("month", month),
     supabase.from("profiles").select("user_preferences").eq("id", profileId).maybeSingle(),
   ]);
@@ -123,7 +125,10 @@ export async function loadBillsMonth(month: string): Promise<BillsMonth> {
   }
 
   const actualById = new Map<string, number>();
-  for (const a of actuals.data ?? []) actualById.set(String(a.bill_id), Number(a.amount ?? 0));
+  for (const a of actuals.data ?? []) {
+    const amount = parseActualAmount(a.amount);
+    if (amount != null) actualById.set(String(a.bill_id), amount);
+  }
 
   const items = (bills.data ?? [])
     .map(mapBill)
@@ -135,6 +140,7 @@ export async function loadBillsMonth(month: string): Promise<BillsMonth> {
         amountDue: roundToCents(
           billMonthAmount(bill.amount, actualById.get(bill.id)) + (carriedInById.get(bill.id) ?? 0),
         ),
+        actualAmount: actualById.get(bill.id) ?? null,
         amountPaid: paidById.get(bill.id) ?? 0,
         carriedTo: carriedToById.get(bill.id) ?? null,
         failed: failedIds.has(bill.id),
@@ -158,6 +164,22 @@ export async function loadBill(id: string): Promise<Bill | null> {
   return data ? mapBill(data) : null;
 }
 
+/** A bill's actual amount in one month, or null when it has none (the original amount applies). */
+export async function loadBillActualAmount(billId: string, month: string): Promise<number | null> {
+  if (!/^\d{4}-\d{2}$/.test(month)) throw new Error("Invalid month.");
+  const profileId = await getProfileId();
+  if (!profileId) return null;
+  const { data, error } = await supabase
+    .from("bill_actual_amounts")
+    .select("amount")
+    .eq("bill_id", billId)
+    .eq("profile_id", profileId)
+    .eq("month", month)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return parseActualAmount(data?.amount);
+}
+
 /** What the app's bill form edits. Reminders, the account and auto-debit stay as they are. */
 export type BillInput = {
   name: string;
@@ -178,17 +200,77 @@ function billFields(input: BillInput) {
   };
 }
 
-/** Adds a bill, or updates the fields the form shows on an existing one. */
-export async function saveBill(input: BillInput, id?: string): Promise<void> {
+/** One month's actual amount for a bill. A null amount clears it, so the original amount applies again. */
+export type BillActualAmountInput = { month: string; amount: number | null };
+
+/** Saves or clears a new bill's actual amount for one month, as the web's `saveBillActualAmount` does. */
+async function saveActualAmount(profileId: string, billId: string, actual: BillActualAmountInput): Promise<void> {
+  if (!/^\d{4}-\d{2}$/.test(actual.month)) throw new Error("Invalid month.");
+  const amount = parseActualAmount(actual.amount);
+  const { error } =
+    amount == null
+      ? await supabase
+          .from("bill_actual_amounts")
+          .delete()
+          .eq("bill_id", billId)
+          .eq("profile_id", profileId)
+          .eq("month", actual.month)
+      : await supabase
+          .from("bill_actual_amounts")
+          .upsert(
+            { bill_id: billId, profile_id: profileId, month: actual.month, amount: roundToCents(amount) },
+            { onConflict: "bill_id,month" },
+          );
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * Adds a bill, or updates the fields the form shows on an existing one, plus its actual
+ * amount for one month when `actual` is given. On an existing bill the actual amount goes
+ * through the web, which moves the payment of a month already paid in full to it.
+ */
+export async function saveBill(input: BillInput, id?: string, actual?: BillActualAmountInput): Promise<void> {
   const profileId = await getProfileId();
   if (!profileId) throw new Error("Your profile could not be found.");
 
-  const { error } = id
-    ? await supabase.from("bills").update(billFields(input)).eq("id", id).eq("profile_id", profileId)
-    : await supabase
-        .from("bills")
-        .insert({ ...billFields(input), profile_id: profileId, category_id: DEFAULT_BILL_CATEGORY_ID });
+  if (id) {
+    // What the month asked for until now, so the web can tell whether it was paid in full.
+    const before = actual
+      ? await supabase.from("bills").select("amount").eq("id", id).eq("profile_id", profileId).maybeSingle()
+      : null;
+    if (before?.error) throw new Error(before.error.message);
+
+    const { error } = await supabase.from("bills").update(billFields(input)).eq("id", id).eq("profile_id", profileId);
+    if (error) throw new Error(error.message);
+    if (!actual) return;
+
+    const result = await postWebApi<{ paymentMoved: boolean }>(WEB_API_ROUTES.billActualAmount, {
+      accessToken: await accessToken(),
+      body: {
+        billId: id,
+        month: actual.month,
+        amount: parseActualAmount(actual.amount),
+        originalBefore: before?.data ? Number(before.data.amount) : undefined,
+      },
+    });
+    if (!result.ok) throw new Error(result.error);
+    return;
+  }
+
+  const { data, error } = await supabase
+    .from("bills")
+    .insert({ ...billFields(input), profile_id: profileId, category_id: DEFAULT_BILL_CATEGORY_ID })
+    .select("id")
+    .single();
   if (error) throw new Error(error.message);
+  if (actual?.amount == null) return;
+  try {
+    await saveActualAmount(profileId, String(data.id), actual);
+  } catch (e) {
+    // Take the new bill back out, so trying again does not add it twice.
+    await supabase.from("bills").delete().eq("id", data.id).eq("profile_id", profileId);
+    throw e;
+  }
 }
 
 /** Deletes a bill. Its payments, and the account transactions they made, go with it. */

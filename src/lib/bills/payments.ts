@@ -63,6 +63,65 @@ export async function saveBillActualAmount(
 }
 
 /**
+ * The bill form's actual amount, for the web form and the mobile app's route: sets or
+ * clears a bill's actual amount for one month. The actual amount replaces the original
+ * one, never adds to it, so a month that was already paid in full stays paid in full:
+ * its payment (and the account transaction behind it) moves to the new amount instead
+ * of being counted toward it. A part payment is left as it is. If the linked account
+ * cannot cover a rise, the payment stays and the month shows the rest still to pay.
+ *
+ * `originalBefore` is the bill's original amount before this save, when the same save
+ * changed it, so "paid in full" is judged against what the month asked for until now.
+ */
+export async function setBillActualAmountAs(
+  supabase: SupabaseClient,
+  userId: string,
+  profileId: string,
+  billId: string,
+  month: string,
+  amount: number | null,
+  originalBefore?: number,
+): Promise<{ error?: string; paymentMoved?: boolean }> {
+  if (!/^\d{4}-\d{2}$/.test(month)) return { error: "invalid_month" };
+  const next = parseActualAmount(amount);
+
+  const [{ data: bill }, carry, previousActual, { data: payment }] = await Promise.all([
+    supabase.from("bills").select("amount").eq("id", billId).eq("profile_id", profileId).maybeSingle(),
+    loadBillCarryState(supabase, profileId, billId, month),
+    loadBillActualAmount(supabase, profileId, billId, month),
+    supabase
+      .from("bill_payments")
+      .select("amount_paid, status")
+      .eq("bill_id", billId)
+      .eq("profile_id", profileId)
+      .eq("paid_month", month)
+      .maybeSingle(),
+  ]);
+  if (!bill) return { error: "bill_not_found" };
+
+  const unchanged =
+    next == null ? previousActual == null : previousActual != null && roundMoney(next) === roundMoney(previousActual);
+  if (unchanged) return {};
+
+  const saved = await saveBillActualAmount(supabase, profileId, billId, month, next);
+  if (saved.error) return saved;
+
+  const previousDue = roundMoney(
+    billMonthAmount(originalBefore ?? bill.amount, previousActual) + carry.carriedIn,
+  );
+  const paidInFull =
+    !carry.carriedOut &&
+    payment != null &&
+    (payment.status ?? "paid") === "paid" &&
+    roundMoney(Number(payment.amount_paid ?? 0)) >= previousDue;
+  if (!paidInFull) return {};
+
+  // Pays the month's new full amount: an existing payment moves by the difference.
+  const res = await markBillPaidAs(supabase, userId, billId, month);
+  return { paymentMoved: !res.error };
+}
+
+/**
  * A bill's carry-over state for one month: what was carried into it (added to the
  * bill's amount) and whether it was carried out of it (the bill is skipped there).
  * Takes any client, so the grantee path can call it with the service-role one.

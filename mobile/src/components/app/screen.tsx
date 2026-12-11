@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
-import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useThemeColors } from "@/hooks/use-theme";
@@ -32,43 +32,51 @@ export function Screen({ title, subtitle, children, onRefresh, back = false }: S
     }
   };
 
+  // Keep the field being typed in above the keyboard, and let the whole form scroll
+  // up out from under it. On iOS the ScrollView does this itself, in step with the
+  // keyboard. Android draws edge to edge, so the window no longer shrinks for the
+  // keyboard there: pad the bottom by the keyboard's height instead, and the shorter
+  // ScrollView keeps the focused field in view.
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 32 }}
-      // A tap on a button or chip counts while the keyboard is up, instead of only closing it.
-      keyboardShouldPersistTaps="handled"
-      refreshControl={
-        onRefresh ? (
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={colors.primary}
-            colors={[colors.primary]}
-          />
-        ) : undefined
-      }
-    >
-      <View className="w-full max-w-2xl gap-6 self-center px-4 sm:px-6">
-        {back ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
-            className="-mb-3 -ml-1 flex-row items-center self-start active:opacity-70"
-          >
-            <ChevronLeft color={colors.primary} size={22} />
-            <Text className="text-base font-medium text-primary">Back</Text>
-          </Pressable>
-        ) : null}
-        <View className="gap-1">
-          <Text className="text-3xl font-bold tracking-tight text-foreground">{title}</Text>
-          {subtitle ? <Text className="text-sm text-muted-foreground">{subtitle}</Text> : null}
+    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === "android"} className="flex-1 bg-background">
+      <ScrollView
+        className="flex-1 bg-background"
+        contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 32 }}
+        automaticallyAdjustKeyboardInsets
+        // A tap on a button or chip counts while the keyboard is up, instead of only closing it.
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          ) : undefined
+        }
+      >
+        <View className="w-full max-w-2xl gap-6 self-center px-4 sm:px-6">
+          {back ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+              hitSlop={8}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+              className="-mb-3 -ml-1 flex-row items-center self-start active:opacity-70"
+            >
+              <ChevronLeft color={colors.primary} size={22} />
+              <Text className="text-base font-medium text-primary">Back</Text>
+            </Pressable>
+          ) : null}
+          <View className="gap-1">
+            <Text className="text-3xl font-bold tracking-tight text-foreground">{title}</Text>
+            {subtitle ? <Text className="text-sm text-muted-foreground">{subtitle}</Text> : null}
+          </View>
+          {children}
         </View>
-        {children}
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
