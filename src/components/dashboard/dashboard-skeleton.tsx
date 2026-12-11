@@ -32,12 +32,17 @@ export function DashboardSkeleton({ variant = "page", className }: DashboardSkel
           <Skeleton className="h-9 w-36 rounded-xl lg:h-10" />
         </div>
 
-        {/* Your money at a glance */}
+        {/* Your money at a glance: accounts and bills left, then spent and the month's total */}
         <div className="surface mt-5 grid overflow-hidden border border-border sm:grid-cols-2">
-          {[0, 1].map((i) => (
+          {[0, 1, 2, 3].map((i) => (
             <div
               key={i}
-              className={cn("p-4 sm:p-5", i === 1 && "border-t border-border sm:border-l sm:border-t-0")}
+              className={cn(
+                "p-4 sm:p-5",
+                i > 0 && "border-t border-border",
+                i % 2 === 1 && "sm:border-l",
+                i === 1 && "sm:border-t-0",
+              )}
             >
               <Skeleton className="h-5 w-48 max-w-full" />
               <Skeleton className="mt-2 h-9 w-52 max-w-full" />

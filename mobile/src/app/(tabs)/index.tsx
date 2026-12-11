@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Text } from "react-native";
 
 import { computeNetBalance, sortAccountsCashFirst } from "@shared/accounts";
+import { summariseMonthSpending } from "@shared/month-spending";
 
 import { AccountList, AccountListSkeleton } from "@/components/accounts/account-list";
 import { EmptyAccounts } from "@/components/accounts/empty-accounts";
@@ -12,12 +13,14 @@ import { Screen, ScreenSection } from "@/components/app/screen";
 import { BillList, BillListSkeleton } from "@/components/bills/bill-list";
 import { BillsSummaryCard, BillsSummaryCardSkeleton } from "@/components/bills/bills-summary-card";
 import { EmptyBills } from "@/components/bills/empty-bills";
+import { MonthSpendingCard, MonthSpendingCardSkeleton } from "@/components/spending/month-spending-card";
 import { Card } from "@/components/ui/card";
 import { useUser } from "@/contexts/user-context";
 import { useAppMode } from "@/hooks/use-app-mode";
 import { useBillPayment } from "@/hooks/use-bill-payment";
 import { accountBalancesQueryOptions, accountsQueryOptions, refetchAccountQueries } from "@/lib/query/accounts";
 import { billsMonthQueryOptions, refetchBillQueries } from "@/lib/query/bills";
+import { monthSpendingQueryOptions, refetchSpendingQueries } from "@/lib/query/spending";
 import { billStatus, isClosedStatus, sortBillItems, summariseBills } from "@/lib/utils/bills";
 import { monthKey, monthName, startOfToday } from "@/lib/utils/month";
 import { getFirstName, getGreeting } from "@/lib/utils/user";
@@ -40,13 +43,22 @@ export default function DashboardScreen() {
     <Screen
       title={firstName ? `${getGreeting()}, ${firstName}` : getGreeting()}
       subtitle={showAccounts ? "Here's where your money stands." : "Here's what is still to pay this month."}
-      onRefresh={() => (showAccounts ? refetchAccountQueries(queryClient) : refetchBillQueries(queryClient))}
+      onRefresh={() =>
+        showAccounts
+          ? Promise.all([
+              refetchAccountQueries(queryClient),
+              refetchBillQueries(queryClient),
+              refetchSpendingQueries(queryClient),
+            ])
+          : refetchBillQueries(queryClient)
+      }
     >
       {showAccounts ? (
         <Suspense
           fallback={
             <>
               <NetBalanceCardSkeleton />
+              <MonthSpendingCardSkeleton />
               <AccountListSkeleton />
             </>
           }
@@ -118,6 +130,20 @@ function BillsDashboardContent() {
   );
 }
 
+/**
+ * Spent this month (bills paid + expenses) and the month's total (all its bills +
+ * expenses), as on the web dashboard. The total is what is spent plus what is left to pay.
+ */
+function MonthSpendingContent() {
+  const month = monthKey();
+  const [{ data: bills }, { data: spending }] = useSuspenseQueries({
+    queries: [billsMonthQueryOptions(month), monthSpendingQueryOptions(month)],
+  });
+  const { left } = summariseBills(bills.items, startOfToday());
+
+  return <MonthSpendingCard summary={summariseMonthSpending(spending, left)} currency={bills.currency} />;
+}
+
 function DashboardContent() {
   // One call so both requests start together instead of the second waiting on the first.
   const [{ data: accounts }, { data: balances }] = useSuspenseQueries({
@@ -130,6 +156,9 @@ function DashboardContent() {
   return (
     <>
       <NetBalanceCard amount={computeNetBalance(accounts, balances)} includedCount={includedCount} />
+      <Suspense fallback={<MonthSpendingCardSkeleton />}>
+        <MonthSpendingContent />
+      </Suspense>
       <ScreenSection
         title="Accounts"
         action={

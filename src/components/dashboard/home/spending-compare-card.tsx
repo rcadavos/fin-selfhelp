@@ -5,6 +5,7 @@ import type { LucideIcon } from "lucide-react";
 import { ArrowRight, Equal, Info, TrendingDown, TrendingUp } from "lucide-react";
 import type { MonthlyBreakdownPoint } from "@/actions/expense-payments";
 import { parseYmToYearMonth } from "@/lib/expense-due-date";
+import { totalSpent } from "@/lib/shared/month-spending";
 import { AMOUNT_MASK } from "@/lib/constants/dashboard";
 import { cn, formatCurrency } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,8 +27,7 @@ function monthName(ym: string, locale: string): string {
 
 /** Money out in a month: everyday spending plus bills paid. Savings are not spending. */
 function spentIn(rows: MonthlyBreakdownPoint[], ym: string): number {
-  const row = rows.find((r) => r.month === ym);
-  return row ? row.expenses + (row.billsPaid ?? 0) : 0;
+  return totalSpent(rows.find((r) => r.month === ym));
 }
 
 type Verdict = { tone: "good" | "watch" | "neutral"; icon: LucideIcon; text: string };

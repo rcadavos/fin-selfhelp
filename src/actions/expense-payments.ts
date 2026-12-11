@@ -3,8 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getRecentPaidMonths } from "@/lib/paid-month";
-import { isBillDueInPaidMonth } from "@/lib/shared/billing-period";
 import { billMonthAmount } from "@/lib/shared/bill-amount";
+import {
+  SAVINGS_CATEGORY_ID,
+  billsPaidInMonth,
+  expensesInMonth,
+  isBillActiveInMonth,
+} from "@/lib/shared/month-spending";
 
 export type PaymentMonthStats = {
   month: string;
@@ -294,45 +299,15 @@ export async function getMonthlyBreakdown(
     (actualAmountRows ?? []).map((r) => [`${r.bill_id}:${r.month}`, Number(r.amount ?? 0)]),
   );
 
-  // Whether a bill is "due" for the given month based on billing_period:
-  //   monthly   → every month (within its lifetime)
-  //   quarterly → only Jan/Apr/Jul/Oct (consistent with bills-board)
-  //   yearly    → only when due_month matches
-  function isBillDueInMonth(bill: typeof allBills[number], ym: string): boolean {
-    const createdYm = (bill.created_at as string | null)?.slice(0, 7);
-    if (createdYm && createdYm > ym) return false;
-    const endYm = (bill.end_date as string | null)?.slice(0, 7);
-    if (endYm && endYm < ym) return false;
-    return isBillDueInPaidMonth(bill, ym);
-  }
-
   const stats: MonthlyBreakdownPoint[] = monthKeys.map((month) => {
     // Bills: all non-savings bills that are due in this month (any billing period)
     const bills = allBills
-      .filter((b) => b.category_id !== "savings" && isBillDueInMonth(b, month))
+      .filter((b) => b.category_id !== SAVINGS_CATEGORY_ID && isBillActiveInMonth(b, month))
       .reduce((s, b) => s + billMonthAmount(b.amount, actualAmountByBillMonth.get(`${b.id}:${month}`)), 0);
 
-    // Bills paid: only count payments for bills that are actually due this month.
-    // Restricting to isBillDueInMonth keeps billsPaid and bills in sync —
-    // both cover the same set of bills so the ratio is always meaningful.
-    const billsPaid = allBillPayments
-      .filter((p) => p.paid_month === month)
-      .reduce((s, p) => {
-        const b = billById.get(p.bill_id as string);
-        if (!b) return s;
-        if (b.category_id === "savings") return s;
-        if (!isBillDueInMonth(b, month)) return s;
-        return s + Number(p.amount_paid ?? 0);
-      }, 0);
-
-    // Expenses: non-savings entries created in this month
-    const expenses = allEntries
-      .filter(
-        (e) =>
-          e.category_id !== "savings" &&
-          (e.created_at ?? "").startsWith(month)
-      )
-      .reduce((s, e) => s + Number(e.amount), 0);
+    // Bills paid and expenses use the same rules as the mobile app's "Spent this month".
+    const billsPaid = billsPaidInMonth(allBillPayments, billById, month);
+    const expenses = expensesInMonth(allEntries, month);
 
     // Savings: expense_entries with category savings created this month
     //        + bill_payments.amount_paid for bills with category savings paid this month

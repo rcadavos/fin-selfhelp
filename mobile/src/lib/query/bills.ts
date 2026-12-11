@@ -28,12 +28,13 @@ export function refetchBillQueries(queryClient: QueryClient) {
 }
 
 /**
- * After a bill or a payment changes: every month of bills, plus the account balances a
- * payment moves.
+ * After a bill or a payment changes: every month of bills, the account balances a
+ * payment moves, and the dashboard's spending, which counts bills paid.
  */
 export function invalidateAfterBillChange(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.bills() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.accounts() }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.spending() }),
   ]);
 }

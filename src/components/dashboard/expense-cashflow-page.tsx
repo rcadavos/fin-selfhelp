@@ -1,10 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { ArrowUp, Check, Eye, EyeOff, List, Plus, Receipt, TriangleAlert, Wallet } from "lucide-react";
+import {
+  ArrowUp,
+  Calculator,
+  Check,
+  Eye,
+  EyeOff,
+  List,
+  Plus,
+  Receipt,
+  ShoppingBag,
+  TriangleAlert,
+  Wallet,
+} from "lucide-react";
 import { useUser } from "@/hooks/use-user";
 import { useAppMode } from "@/hooks/use-app-mode";
 import { parseYmToYearMonth, effectiveDueDateInPaidMonth } from "@/lib/expense-due-date";
@@ -12,6 +24,7 @@ import { isBillDueInPaidMonth } from "@/lib/shared/billing-period";
 import type { BillingPeriod } from "@/lib/constants/bills";
 import { getCurrentPaidMonth } from "@/lib/paid-month";
 import { billAmountDue } from "@/lib/planned-expenses/carry-over";
+import { summariseMonthSpending } from "@/lib/shared/month-spending";
 import { billsDataQueryOptions } from "@/lib/query/bills";
 import { accountsQueryOptions, accountBalancesQueryOptions } from "@/lib/query/accounts";
 import { EXPENSE_PAYMENT_HISTORY_MONTHS, monthlyBreakdownQueryOptions } from "@/lib/query/expenses";
@@ -30,6 +43,7 @@ import { useUserPreferencesOptional } from "@/contexts/user-preferences-context"
 import { DEFAULT_USER_PREFERENCES } from "@/lib/user-preferences";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Amount } from "@/components/passbook/amount";
 import { CountUpAmount } from "@/components/passbook/count-up-amount";
 import { AddEntryPanel, type EntryTab } from "@/components/dashboard/add-entry-panel";
 import { StreakCard } from "@/components/dashboard/streak-card";
@@ -85,7 +99,7 @@ function isBillApplicableInMonth(bill: DashboardBillStatRow, paidMonthYm: string
   return isBillDueInPaidMonth(bill, paidMonthYm);
 }
 
-/** One of the two big figures in "Your money at a glance". */
+/** One of the big figures in "Your money at a glance". */
 function GlanceCell({
   icon: Icon,
   label,
@@ -93,6 +107,7 @@ function GlanceCell({
   isLoading,
   hidden,
   second = false,
+  lowerRow = false,
   children,
 }: {
   icon: LucideIcon;
@@ -102,13 +117,17 @@ function GlanceCell({
   hidden: boolean;
   /** The right-hand cell: tinted, and ruled off from the first. */
   second?: boolean;
+  /** A cell in the second row: ruled off from the row above. */
+  lowerRow?: boolean;
   children?: React.ReactNode;
 }) {
   return (
     <div
       className={cn(
         "fit-figure p-4 sm:p-5",
-        second && "border-t border-border bg-primary/[0.04] sm:border-l sm:border-t-0",
+        (second || lowerRow) && "border-t border-border",
+        second && "bg-primary/[0.04] sm:border-l",
+        second && !lowerRow && "sm:border-t-0",
       )}
     >
       <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -132,6 +151,33 @@ function GlanceCell({
   );
 }
 
+/** The amounts a glance figure is made of, on one line: "Bills paid ₱1,200 • Expenses ₱800". */
+function GlanceParts({
+  parts,
+  hidden,
+}: {
+  parts: { label: string; value: number }[];
+  hidden: boolean;
+}) {
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      {parts.map((part, i) => (
+        <Fragment key={part.label}>
+          {i > 0 && <span aria-hidden>•</span>}
+          <span className="inline-flex min-w-0 items-baseline gap-1">
+            <span>{part.label}</span>
+            {hidden ? (
+              <span className="font-medium text-foreground">{AMOUNT_MASK}</span>
+            ) : (
+              <Amount value={part.value} className="font-medium text-foreground" />
+            )}
+          </span>
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
 type QuickAction = { label: string; icon: LucideIcon; primary?: boolean } & (
   | { href: string }
   | { onClick: () => void }
@@ -145,7 +191,7 @@ const QUICK_ACTION_SECONDARY =
 
 /**
  * The dashboard, written for readers who are not comfortable with apps: plain words,
- * two headline figures, one obvious button per job, and the month's bills with a
+ * a few headline figures, one obvious button per job, and the month's bills with a
  * Mark as paid button on each. Its type is on the same scale as every other page;
  * anyone who wants it bigger uses the Aa text-size setting, which grows all of them.
  */
@@ -297,7 +343,19 @@ export function ExpenseCashflowPage({
     [monthlyBreakdownQuery.data, paidMonthYm],
   );
 
+  // What is spent this month (bills paid + expenses) and the month's total (all its bills
+  // + expenses). The total is what is spent plus the "Bills left to pay" figure beside it.
+  const monthSpending = useMemo(
+    () =>
+      summariseMonthSpending(
+        (monthlyBreakdownQuery.data ?? []).find((r) => r.month === paidMonthYm),
+        billsUnpaid,
+      ),
+    [monthlyBreakdownQuery.data, paidMonthYm, billsUnpaid],
+  );
+
   const billsLoading = billsDataQuery.isPending;
+  const spendingLoading = !isBillsMode && (monthlyBreakdownQuery.isPending || billsLoading);
   const accountsLoading =
     !isBillsMode && (accountsQuery.isPending || accountBalancesQuery.isPending);
 
@@ -458,6 +516,39 @@ export function ExpenseCashflowPage({
               </p>
             </GlanceCell>
             {billsLeftCell}
+            <GlanceCell
+              icon={ShoppingBag}
+              label="Spent this month"
+              value={monthSpending.spent}
+              isLoading={spendingLoading}
+              hidden={amountsHidden}
+              lowerRow
+            >
+              <GlanceParts
+                hidden={amountsHidden}
+                parts={[
+                  { label: "Bills paid", value: monthSpending.billsPaid },
+                  { label: "Expenses", value: monthSpending.expenses },
+                ]}
+              />
+            </GlanceCell>
+            <GlanceCell
+              icon={Calculator}
+              label="Total for this month"
+              value={monthSpending.total}
+              isLoading={spendingLoading}
+              hidden={amountsHidden}
+              second
+              lowerRow
+            >
+              <GlanceParts
+                hidden={amountsHidden}
+                parts={[
+                  { label: "All bills", value: monthSpending.bills },
+                  { label: "Expenses", value: monthSpending.expenses },
+                ]}
+              />
+            </GlanceCell>
           </>
         )}
       </section>
