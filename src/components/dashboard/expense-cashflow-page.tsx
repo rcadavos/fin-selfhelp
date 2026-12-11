@@ -424,7 +424,18 @@ export function ExpenseCashflowPage({
               style={{ width: `${paidShare}%` }}
             />
           </div>
-          <p className="mt-2 text-sm text-muted-foreground">
+          {/* Flex, not inline text: inside `.fit-figure` each amount is a block, to clip long figures. */}
+          <p className="mt-2 flex min-w-0 flex-wrap items-baseline gap-x-1 text-sm text-muted-foreground">
+            {amountsHidden ? (
+              <span className="font-medium text-foreground">{AMOUNT_MASK}</span>
+            ) : (
+              <Amount value={billsPaid} className="font-medium text-foreground" />
+            )}
+            <span>of</span>
+            {amountsHidden ? <span>{AMOUNT_MASK}</span> : <Amount value={billsTotal} />}
+            <span>paid</span>
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
             <strong className="font-medium text-foreground">
               {fullyPaidCount} of {billItems.length} {billItems.length === 1 ? "bill" : "bills"} paid
             </strong>

@@ -199,6 +199,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       { type: "improvement", description: "The actual amount replaces the original amount, and is never added to it. If you set or change a month's actual amount after marking that month paid, the payment changes to match instead of counting the earlier payment toward the new amount and leaving the rest to pay. The difference goes back to, or comes out of, the linked account. A part payment stays as it is." },
       { type: "improvement", description: "The dashboard now shows Spent this month: the bills you have paid plus your expenses, with both amounts listed under the total. Beside it, Total for this month adds all of the month's bills, paid or not, to your expenses, so it is what you have spent plus the bills still left to pay. Savings are not counted in either, and Hide amounts hides them too." },
       { type: "improvement", description: "The OmniTrak app's home screen shows the same Spent this month and Total for this month figures, under your net balance. They update when you mark a bill paid, and when you pull down to refresh." },
+      { type: "improvement", description: "Bills left to pay this month on the dashboard now shows how much you have paid toward this month's bills, out of their total, under the progress bar. Hide amounts hides it too." },
+      { type: "improvement", description: "The OmniTrak app's home screen now shows Left to pay for this month's bills under your net balance too, not only in Bills mode. On that card, and on the Bills tab, the amount you have paid out of the month's total now has a line of its own, with how many bills are done and how many are still to pay under it." },
     ],
   },
   {

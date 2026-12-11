@@ -5,9 +5,13 @@ import { formatCurrency } from "@shared/number-format";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { BillsSummary } from "@/lib/utils/bills";
 
-/** The month in one figure: what is left to pay, with a bar of how much is paid. */
+/**
+ * The month in one figure: what is left to pay, with a bar and the amount of how much
+ * is paid, like the web dashboard's "Bills left to pay this month".
+ */
 export function BillsSummaryCard({ summary, currency }: { summary: BillsSummary; currency: string }) {
   const share = summary.total > 0 ? Math.min(1, summary.paid / summary.total) : 1;
+  const stillToDo = summary.count - summary.closedCount;
 
   return (
     <View className="gap-2 rounded-lg bg-panel p-5">
@@ -28,8 +32,14 @@ export function BillsSummaryCard({ summary, currency }: { summary: BillsSummary;
       >
         <View className="h-full rounded-full bg-panel-accent" style={{ width: `${share * 100}%` }} />
       </View>
+      <Text className="text-sm text-panel-muted" style={{ fontVariant: ["tabular-nums"] }}>
+        <Text className="font-semibold text-panel-foreground">{formatCurrency(summary.paid, currency)}</Text>
+        {` of ${formatCurrency(summary.total, currency)} paid`}
+      </Text>
       <Text className="text-xs text-panel-muted">
-        {`${formatCurrency(summary.paid, currency)} of ${formatCurrency(summary.total, currency)} paid • ${summary.closedCount} of ${summary.count} bills done`}
+        {`${summary.closedCount} of ${summary.count} ${summary.count === 1 ? "bill" : "bills"} done • ${
+          stillToDo === 0 ? "all done" : `${stillToDo} still to pay`
+        }`}
       </Text>
     </View>
   );
@@ -41,6 +51,7 @@ export function BillsSummaryCardSkeleton() {
       <Skeleton className="h-3 w-24 bg-panel-muted/30" />
       <Skeleton className="h-9 w-48 bg-panel-muted/30" />
       <Skeleton className="h-1.5 w-full bg-panel-muted/30" />
+      <Skeleton className="h-4 w-44 bg-panel-muted/30" />
       <Skeleton className="h-3 w-40 bg-panel-muted/30" />
     </View>
   );

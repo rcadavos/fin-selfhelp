@@ -58,6 +58,7 @@ export default function DashboardScreen() {
           fallback={
             <>
               <NetBalanceCardSkeleton />
+              <BillsSummaryCardSkeleton />
               <MonthSpendingCardSkeleton />
               <AccountListSkeleton />
             </>
@@ -131,17 +132,23 @@ function BillsDashboardContent() {
 }
 
 /**
- * Spent this month (bills paid + expenses) and the month's total (all its bills +
- * expenses), as on the web dashboard. The total is what is spent plus what is left to pay.
+ * This month as on the web dashboard: bills left to pay with the amount paid so far,
+ * then spent this month (bills paid + expenses) and the month's total (all its bills +
+ * expenses). The total is what is spent plus what is left to pay.
  */
-function MonthSpendingContent() {
+function MonthBillsAndSpending() {
   const month = monthKey();
   const [{ data: bills }, { data: spending }] = useSuspenseQueries({
     queries: [billsMonthQueryOptions(month), monthSpendingQueryOptions(month)],
   });
-  const { left } = summariseBills(bills.items, startOfToday());
+  const summary = summariseBills(bills.items, startOfToday());
 
-  return <MonthSpendingCard summary={summariseMonthSpending(spending, left)} currency={bills.currency} />;
+  return (
+    <>
+      {bills.items.length > 0 ? <BillsSummaryCard summary={summary} currency={bills.currency} /> : null}
+      <MonthSpendingCard summary={summariseMonthSpending(spending, summary.left)} currency={bills.currency} />
+    </>
+  );
 }
 
 function DashboardContent() {
@@ -156,8 +163,15 @@ function DashboardContent() {
   return (
     <>
       <NetBalanceCard amount={computeNetBalance(accounts, balances)} includedCount={includedCount} />
-      <Suspense fallback={<MonthSpendingCardSkeleton />}>
-        <MonthSpendingContent />
+      <Suspense
+        fallback={
+          <>
+            <BillsSummaryCardSkeleton />
+            <MonthSpendingCardSkeleton />
+          </>
+        }
+      >
+        <MonthBillsAndSpending />
       </Suspense>
       <ScreenSection
         title="Accounts"
